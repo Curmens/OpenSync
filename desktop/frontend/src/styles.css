@@ -1531,3 +1531,120 @@ button.accounts-danger:not(:disabled) { border-color: var(--bad); color: var(--b
 .model-row-icon { display: inline-flex; width: 13px; }
 .model-divider { margin: 4px; border-top: 1px solid var(--border); }
 
+.shell[data-panel="true"] { grid-template-columns: 260px minmax(0, 1fr) var(--panel-width); }
+.shell[data-collapsed="true"][data-panel="true"] { grid-template-columns: 0 minmax(0, 1fr) var(--panel-width); }
+
+.right-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.right-panel-resize {
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto 0 -2px;
+  width: 4px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.right-panel-resize:hover, .right-panel-resize:focus-visible { background: var(--accent); }
+
+.right-panel-heading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.right-panel-heading > button { flex: none; }
+.right-panel-tabs { display: flex; gap: 4px; }
+.right-panel-tabs button {
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.right-panel-tabs button[aria-selected="true"] { background: var(--selected); color: var(--text); }
+
+.right-panel-view, .right-panel-preview { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.right-panel-view[hidden] { display: none; }
+.right-panel-preview { border-top: 1px solid var(--border); }
+.right-panel-list, .right-panel-scroll { flex: 1; min-height: 0; overflow: auto; }
+.right-panel-list { padding-block: 4px; }
+.right-panel-scroll { background: var(--code-bg); }
+
+.right-panel-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+}
+.right-panel-row[aria-pressed="true"], .right-panel-row[aria-pressed="true"]:not(:disabled):hover { background: var(--selected); }
+.right-panel-row svg { flex: none; width: 12px; height: 12px; }
+.right-panel-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.right-panel-dir { color: var(--text-3); }
+
+.right-panel-note { margin: 8px; color: var(--text-3); font-size: 12px; overflow-wrap: anywhere; }
+.right-panel-note[data-error="true"] { color: var(--bad); }
+.right-panel-status {
+  flex: none;
+  min-width: 16px;
+  padding-inline: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+.right-panel-status[data-tone="good"], .right-panel-stats span:first-child { color: var(--good); }
+.right-panel-status[data-tone="bad"], .right-panel-stats span:last-child { color: var(--bad); }
+.right-panel-status[data-tone="warn"] { color: var(--warn); }
+.right-panel-status[data-tone="accent"] { color: var(--accent); }
+.right-panel-stats { flex: none; font-variant-numeric: tabular-nums; }
+
+.right-panel-code {
+  width: max-content;
+  min-width: 100%;
+  font: 12px/1.55 ui-monospace, monospace;
+  white-space: pre;
+  user-select: text;
+}
+.right-panel-code-row { display: grid; grid-template-columns: 6ch 1fr; gap: 1ch; padding-inline-end: 8px; }
+.right-panel-diff .right-panel-code-row { grid-template-columns: 5ch 5ch 1ch 1fr; }
+.right-panel-gutter { color: var(--text-3); text-align: right; user-select: none; }
+.right-panel-code-row[data-kind="hunk"] { background: var(--panel-2); color: var(--text-3); }
+.right-panel-code-row[data-kind="add"] { background: color-mix(in srgb, var(--good) 14%, transparent); }
+.right-panel-code-row[data-kind="del"] { background: color-mix(in srgb, var(--bad) 14%, transparent); }
+
+@media (max-width: 760px) {
+  .shell[data-panel="true"] { grid-template-columns: 260px minmax(0, 1fr); }
+  .shell[data-collapsed="true"][data-panel="true"] { grid-template-columns: 0 minmax(0, 1fr); }
+  .right-panel {
+    position: fixed;
+    z-index: 5;
+    inset: 0 0 0 auto;
+    width: min(var(--panel-width), 100%);
+    box-shadow: var(--shadow);
+  }
+}

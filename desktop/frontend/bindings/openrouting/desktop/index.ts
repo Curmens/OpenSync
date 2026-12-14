@@ -3,6 +3,7 @@
 
 import * as AccountsService from "./accountsservice.js";
 import * as ChatService from "./chatservice.js";
+import * as FilesService from "./filesservice.js";
 import * as HistoryService from "./historyservice.js";
 import * as LoginService from "./loginservice.js";
 import * as ProjectsService from "./projectsservice.js";
@@ -12,6 +13,7 @@ import * as UsageService from "./usageservice.js";
 export {
     AccountsService,
     ChatService,
+    FilesService,
     HistoryService,
     LoginService,
     ProjectsService,
@@ -29,9 +31,15 @@ export type {
     BriefCheck,
     BriefFields,
     CLIChoice,
+    Change,
+    ChangesResult,
     ChatAccount,
     ChatEvent,
     ChatSummary,
+    DiffLine,
+    FileContent,
+    FileDiff,
+    FileEntry,
     KindInfo,
     LoginDone,
     LoginOutput,
