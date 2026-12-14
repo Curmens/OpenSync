@@ -9,6 +9,16 @@ import type {} from "../github.com/wailsapp/wails/v3/internal/eventdata.js";
 import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 
 /**
+ * Name of the custom event "chat:event".
+ */
+export const ChatEvent = "chat:event";
+
+/**
+ * Name of the custom event "chat:state".
+ */
+export const ChatState = "chat:state";
+
+/**
  * Name of the custom event "login:done".
  */
 export const LoginDone = "login:done";
