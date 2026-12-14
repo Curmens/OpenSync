@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Chat, ChatState, Event, TierState, Turn, Usage } from '../bindings/openrouting/internal/chat/models'
 import { Outcome } from '../bindings/openrouting/internal/confidence/models'
 import {
-  applyEvent, budgetTone, chatTitle, compact, fillTone, outcomeLabel, percent,
-  pickModel, scoreTone, splitBlocks, usageTotal,
+  applyEvent, budgetTone, chatTitle, compact, fillTone, isAuthError, outcomeLabel, percent,
+  pickModel, scoreTone, signInCommand, splitBlocks, usageTotal,
 } from './chat'
 import type { Block } from './chat'
 
@@ -27,6 +27,19 @@ const event: Event = {
 
 it('sums all four usage counters', () => {
   expect(usageTotal(usage)).toBe(15)
+})
+
+it('recognizes authentication errors without matching unrelated failures', () => {
+  expect(isAuthError('Not logged in · Please run /login')).toBe(true)
+  expect(isAuthError('unexpected status 401 Unauthorized: Missing bearer or basic authentication in header')).toBe(true)
+  expect(isAuthError('Request timed out after 1401 ms')).toBe(false)
+})
+
+it('recognizes only login and logout slash commands at the start of the trimmed draft', () => {
+  expect(['/login', '  /LoGoUt  ', '/LOGIN account', '/logout account'].map(signInCommand))
+    .toEqual([true, true, true, true])
+  expect(['login', '/logins', '/logout-now', 'please run /login'].map(signInCommand))
+    .toEqual([false, false, false, false])
 })
 
 it('formats compact counts', () => {

@@ -1648,3 +1648,15 @@ button.accounts-danger:not(:disabled) { border-color: var(--bad); color: var(--b
     box-shadow: var(--shadow);
   }
 }
+
+.chat-sign-in-hint { margin: 6px 0 0; color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; }
+.chat-accounts-link {
+  padding: 0 3px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+}
+.chat-accounts-link:hover { background: var(--hover); }

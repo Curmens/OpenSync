@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Turn } from '../bindings/openrouting/internal/chat/models'
-import { compact, outcomeLabel, usageTotal } from './chat'
+import { compact, isAuthError, outcomeLabel, usageTotal } from './chat'
 import { Icon } from './Icon'
 import MarkdownText from './Markdown'
 
@@ -10,7 +10,7 @@ export function stepIcon(summary: string): 'run' | 'search' | 'folder' {
   return 'folder'
 }
 
-export default function ChatTurn({ turn, running }: { turn: Turn; running: boolean }) {
+export default function ChatTurn({ turn, running, onAccounts }: { turn: Turn; running: boolean; onAccounts?: () => void }) {
   const [stepsOpen, setStepsOpen] = useState(false)
   const tools = turn.tools ?? []
   const tokens = usageTotal(turn.usage)
@@ -38,5 +38,9 @@ export default function ChatTurn({ turn, running }: { turn: Turn; running: boole
       {tokens !== 0 && `${compact(tokens)} tokens · `}{turn.model} · {outcomeLabel(turn.outcome)}
     </footer>
     {turn.error && <div className="turn-error">{turn.error}</div>}
+    {turn.outcome === 'failed' && isAuthError(turn.error) && <div className="chat-sign-in-hint">
+      This account isn't signed in, or its sign-in expired.
+      {onAccounts && <> <button type="button" className="chat-accounts-link" onClick={onAccounts}>Open Accounts</button></>}
+    </div>}
   </article>
 }

@@ -69,7 +69,8 @@ export default function App() {
           right={<button type="button" className="shell-icon-button" aria-label={panel ? 'Hide files panel' : 'Show files panel'}
             aria-pressed={panel} onClick={() => setPanel((open) => !open)}><Icon name="panelRight" /></button>} />
         <div className="center-body" data-page={page}>
-          {page === 'chat' && <ChatPage key={projectID} projectID={projectID} chatID={chatID} onChat={setChatID} />}
+          {page === 'chat' && <ChatPage key={projectID} projectID={projectID} chatID={chatID} onChat={setChatID}
+            onAccounts={() => setPage('accounts')} />}
           {page === 'run' && <RunPage projectID={projectID} />}
           {page === 'usage' && <UsagePage projectID={projectID} />}
           {page === 'history' && <HistoryPage projectID={projectID} />}
