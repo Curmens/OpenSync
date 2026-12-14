@@ -190,3 +190,13 @@ func TestChatMetrics(t *testing.T) {
 		}
 	}
 }
+
+func TestChatScoreSkipsTurnWithoutTokens(t *testing.T) {
+	c := &Chat{ContextWindow: 1000, Turns: []Turn{
+		{ContextTokens: 500, Outcome: confidence.Completed},
+		{Prompt: "just started"},
+	}}
+	if got, want := c.Score(), confidence.Compute(500, 1000, []confidence.Outcome{confidence.Completed}); got != want {
+		t.Fatalf("score = %+v, want %+v", got, want)
+	}
+}

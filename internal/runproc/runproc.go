@@ -27,6 +27,7 @@ type Line struct {
 // Proc is a started child process whose output is collected line by line.
 type Proc struct {
 	process *os.Process
+	group   bool // the child leads its own process group (OwnGroup)
 	start   time.Time
 	done    chan struct{}
 
@@ -81,7 +82,7 @@ func start(cmd *exec.Cmd, interactive bool) (*Proc, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	p := &Proc{process: cmd.Process, start: time.Now(), done: make(chan struct{})}
+	p := &Proc{process: cmd.Process, group: ownsGroup(cmd), start: time.Now(), done: make(chan struct{})}
 	read := p.readLines
 	if interactive {
 		read = p.readChunks
@@ -184,6 +185,10 @@ func (p *Proc) Interrupt() {
 		_ = p.process.Kill()
 		return
 	}
+	if p.group {
+		interruptGroup(p.process.Pid)
+		return
+	}
 	_ = p.process.Signal(os.Interrupt)
 }
 
@@ -193,6 +198,9 @@ func (p *Proc) Stop(d time.Duration) {
 	select {
 	case <-p.Done():
 	case <-time.After(d):
+		if p.group {
+			killGroup(p.process.Pid)
+		}
 		_ = p.process.Kill()
 	}
 }

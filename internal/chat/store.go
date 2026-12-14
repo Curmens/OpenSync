@@ -41,6 +41,7 @@ type Chat struct {
 	Budget        int64     `json:"budget"`
 	ContextWindow int64     `json:"context_window"`
 	Turns         []Turn    `json:"turns"`
+	Seed          string    `json:"seed,omitempty"`
 	SeededFrom    string    `json:"seeded_from"`
 	Created       time.Time `json:"created"`
 	Updated       time.Time `json:"updated"`
@@ -61,9 +62,13 @@ func (c *Chat) Used() int64 {
 }
 
 func (c *Chat) Score() confidence.Score {
+	// The newest turn that has reported tokens: a turn that just started has none yet.
 	var contextTokens int64
-	if n := len(c.Turns); n > 0 {
-		contextTokens = c.Turns[n-1].ContextTokens
+	for i := len(c.Turns) - 1; i >= 0; i-- {
+		if c.Turns[i].ContextTokens > 0 {
+			contextTokens = c.Turns[i].ContextTokens
+			break
+		}
 	}
 	var outcomes []confidence.Outcome
 	for _, turn := range c.Turns {

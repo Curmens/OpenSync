@@ -7,6 +7,7 @@ const (
 	KindUsage   = "usage"
 	KindDone    = "done"
 	KindError   = "error"
+	KindFresh   = "fresh"
 )
 
 type Usage struct {

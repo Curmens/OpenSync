@@ -163,8 +163,13 @@ exec sleep 30
 func TestDriverStop(t *testing.T) {
 	r := startFakeTurn(t, Spec{Backend: "codex"}, "", "exec sleep 30\n")
 	r.Stop()
-	collectDriverEvents(t, r)
+	events := collectDriverEvents(t, r)
 	if !r.Stopped() {
 		t.Fatal("run was not marked stopped")
+	}
+	for _, e := range events {
+		if e.Kind == KindError {
+			t.Fatalf("a stopped run reported an error: %+v", e)
+		}
 	}
 }
