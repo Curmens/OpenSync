@@ -2,99 +2,60 @@ import { useEffect, useRef, useState } from 'react'
 import { Events } from '@wailsio/runtime'
 import * as $events from '../../bindings/events'
 import { ChatService } from '../../bindings/openrouting/desktop'
-import type { ChatAccount, ChatSummary } from '../../bindings/openrouting/desktop/models'
+import type { ChatAccount } from '../../bindings/openrouting/desktop/models'
 import type { ChatState } from '../../bindings/openrouting/internal/chat/models'
 import { applyEvent, budgetTone, chatTitle, compact, fillTone, outcomeLabel, percent, pickModel, scoreTone, splitBlocks, usageTotal } from '../chat'
 import { errorText } from '../format'
 import { useProjectRoot } from '../project'
 
-export default function ChatPage({ projectID }: { projectID: string }) {
+type ChatSelection = { chatID: string; onChat: (id: string) => void }
+
+export default function ChatPage({ projectID, chatID, onChat }: ChatSelection & { projectID: string }) {
   const { root, error } = useProjectRoot(projectID)
-  if (!root) return <div className="card">
+  if (!root) return <div className="page"><div className="card">
     {root === undefined ? 'Loading project…' : 'Pick a project in the sidebar to chat in its folder.'}
     {error && <p role="status">{error}</p>}
-  </div>
-  return <ProjectChat key={root} root={root} />
+  </div></div>
+  return <ProjectChat key={JSON.stringify([root, chatID])} root={root} chatID={chatID} onChat={onChat} />
 }
 
-function ProjectChat({ root }: { root: string }) {
-  const [chats, setChats] = useState<ChatSummary[]>([])
+function ProjectChat({ root, chatID, onChat }: ChatSelection & { root: string }) {
   const [state, setState] = useState<ChatState | null>(null)
-  const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
-  const openID = useRef('')
   const selection = useRef(0)
-  const listRequest = useRef(0)
-
-  async function reloadList() {
-    const request = ++listRequest.current
-    try {
-      const list = await ChatService.List(root)
-      if (request === listRequest.current) {
-        setChats((list ?? []).sort((a, b) => Date.parse(String(b.Updated)) - Date.parse(String(a.Updated))))
-      }
-    } catch (cause) {
-      if (request === listRequest.current) setError(errorText(cause))
-    }
-  }
-
-  async function openChat(id: string) {
-    const request = ++selection.current
-    openID.current = id
-    setCreating(false)
-    setState(null)
-    setError('')
-    try {
-      const snapshot = await ChatService.State(id)
-      if (request === selection.current) setState(current => current ?? snapshot)
-    } catch (cause) {
-      if (request === selection.current) setError(errorText(cause))
-    }
-  }
 
   useEffect(() => {
+    if (!chatID) return () => { ++selection.current }
+    const request = selection.current
     const offEvent = Events.On($events.ChatEvent, ({ data }) => {
       const { ID, Event } = data
-      if (ID !== openID.current) return
+      if (ID !== chatID) return
       if (Event.Kind === 'fresh') {
-        void openChat(Event.Text)
-        void reloadList()
+        onChat(Event.Text)
       } else {
         setState(current => current && applyEvent(current, ID, Event))
       }
     })
     const offState = Events.On($events.ChatState, ({ data }) => {
-      if (data.Chat?.id === openID.current) setState(data)
-      void reloadList()
+      if (data.Chat?.id === chatID) setState(data)
     })
-    void reloadList()
+    ChatService.State(chatID).then(snapshot => {
+      if (request === selection.current) setState(current => current ?? snapshot)
+    }).catch(cause => {
+      if (request === selection.current) setError(errorText(cause))
+    })
     return () => {
       offEvent()
       offState()
       ++selection.current
-      ++listRequest.current
     }
-  }, [root])
-
-  function startNew() {
-    ++selection.current
-    openID.current = ''
-    setState(null)
-    setError('')
-    setCreating(true)
-  }
-
+  }, [chatID, onChat])
   async function create(account: string, mode: 'read' | 'edit', budget: number) {
     const request = selection.current
     setError('')
     try {
       const next = await ChatService.New(root, account, mode, budget)
-      if (request === selection.current && next.Chat) {
-        openID.current = next.Chat.id
-        setCreating(false)
-        setState(next)
-      }
-      void reloadList()
+      if (request === selection.current && next.Chat) onChat(next.Chat.id)
     } catch (cause) {
       if (request === selection.current) setError(errorText(cause))
     }
@@ -102,30 +63,16 @@ function ProjectChat({ root }: { root: string }) {
 
   async function deleteChat(id: string) {
     if (!window.confirm('Delete this chat?')) return
+    const request = selection.current
     await ChatService.Delete(id)
-    if (openID.current === id) {
-      ++selection.current
-      openID.current = ''
-      setState(null)
-    }
-    void reloadList()
+    if (request === selection.current) onChat('')
   }
 
-  return <div className="chat-layout">
-    <aside className="card chat-list" aria-label="Project chats">
-      <button type="button" onClick={startNew}>New chat</button>
-      {chats.map(chat => <button key={chat.ID} type="button" className="chat-list-item"
-        aria-current={state?.Chat?.id === chat.ID ? 'true' : undefined} onClick={() => void openChat(chat.ID)}>
-        <strong>{chatTitle({ title: chat.Title })}</strong>
-        <span className="chat-meta">{chat.Account} · {compact(chat.Used)} tokens · Score {chat.Score}</span>
-      </button>)}
-    </aside>
-    <div className="chat-main">
-      {error && <p className="chat-error" role="status">{error}</p>}
-      {creating ? <NewChat root={root} create={create} reportError={setError} /> : state?.Chat ?
-        <Conversation key={state.Chat.id} state={state} reportError={setError} deleteChat={deleteChat} /> :
-        <div className="card">{openID.current && !error ? 'Loading chat…' : 'Select a chat or start a new one.'}</div>}
-    </div>
+  return <div className="page">
+    {error && <p className="chat-error" role="status">{error}</p>}
+    {!chatID ? <NewChat root={root} create={create} reportError={setError} /> : state?.Chat ?
+      <Conversation key={state.Chat.id} state={state} reportError={setError} deleteChat={deleteChat} /> :
+      !error && <div className="card">Loading chat…</div>}
   </div>
 }
 

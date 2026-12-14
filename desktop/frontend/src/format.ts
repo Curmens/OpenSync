@@ -1,5 +1,6 @@
 const count = new Intl.NumberFormat('en-US')
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
+const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' })
 
 export function formatCount(n: number): string {
   return count.format(n)
@@ -16,6 +17,17 @@ export function formatDate(iso: string, opts?: Intl.DateTimeFormatOptions): stri
   const options = opts ?? { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }
   const formatted = new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(date)
   return opts ? formatted : formatted.replace(',', '')
+}
+
+export function timeAgo(iso: string, now: Date = new Date()): string {
+  const time = Date.parse(iso)
+  const minutes = Math.floor((now.getTime() - time) / 60_000)
+  if (!Number.isFinite(minutes)) return ''
+  if (minutes < 1) return 'now'
+  if (minutes < 60) return `${minutes}m`
+  if (minutes < 1440) return `${Math.floor(minutes / 60)}h`
+  if (minutes < 7 * 1440) return `${Math.floor(minutes / 1440)}d`
+  return shortDate.format(time)
 }
 
 // errorText is a failed binding call's message without the RuntimeError
