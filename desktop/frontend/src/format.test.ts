@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { errorText, formatCompact, formatCount, formatDate } from './format'
+import { errorText, formatCompact, formatCount, formatDate, timeAgo } from './format'
 
 describe('formatCount', () => {
   it('uses en-US thousands separators', () => {
@@ -27,6 +27,22 @@ describe('formatDate', () => {
 
   it('accepts custom formatting options', () => {
     expect(formatDate('2026-12-11', { month: 'long', year: 'numeric' })).toBe('December 2026')
+  })
+})
+
+describe('timeAgo', () => {
+  const now = new Date(2026, 11, 10, 12)
+
+  it.each([
+    [-1, 'now'], [0, 'now'], [59 / 60, 'now'], [1, '1m'], [5, '5m'],
+    [60, '1h'], [180, '3h'], [1440, '1d'], [2880, '2d'], [7 * 1440, 'Dec 3'],
+  ])('formats a timestamp %d minutes ago as %s', (minutes, expected) => {
+    const iso = new Date(now.getTime() - minutes * 60_000).toISOString()
+    expect(timeAgo(iso, now)).toBe(expected)
+  })
+
+  it('returns an empty string for invalid timestamps', () => {
+    expect(timeAgo('not a date', now)).toBe('')
   })
 })
 
