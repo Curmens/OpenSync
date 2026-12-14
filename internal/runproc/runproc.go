@@ -47,11 +47,20 @@ func Start(cmd *exec.Cmd, stdin string) (*Proc, error) {
 // StartInteractive starts cmd with a pipe to its stdin, for prompts that wait for input.
 // Output text that does not end in a newline is delivered as a line as soon as it is read.
 func StartInteractive(cmd *exec.Cmd) (*Proc, io.WriteCloser, error) {
+	return startWithStdin(cmd, true)
+}
+
+// StartLines starts cmd with a writable stdin and collects output by line.
+func StartLines(cmd *exec.Cmd) (*Proc, io.WriteCloser, error) {
+	return startWithStdin(cmd, false)
+}
+
+func startWithStdin(cmd *exec.Cmd, interactive bool) (*Proc, io.WriteCloser, error) {
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, nil, err
 	}
-	p, err := start(cmd, true)
+	p, err := start(cmd, interactive)
 	if err != nil {
 		_ = stdin.Close()
 		return nil, nil, err
