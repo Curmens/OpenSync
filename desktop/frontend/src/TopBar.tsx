@@ -13,8 +13,15 @@ export default function TopBar({ title, onExpand, left, right }: {
         <Icon name="sidebar" />
       </button>}
       {left}
+      <div id="topbar-left-slot" />
     </div>
-    <h1>{title}</h1>
-    <div className="top-bar-right">{right}</div>
+    <div className="top-bar-title">
+      <h1>{title}</h1>
+      <div id="topbar-title-slot" />
+    </div>
+    <div className="top-bar-right">
+      <div id="topbar-right-slot" />
+      {right}
+    </div>
   </header>
 }

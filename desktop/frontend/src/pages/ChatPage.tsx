@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Events } from '@wailsio/runtime'
 import * as $events from '../../bindings/events'
 import { ChatService } from '../../bindings/openrouting/desktop'
 import type { ChatAccount } from '../../bindings/openrouting/desktop/models'
 import type { ChatState } from '../../bindings/openrouting/internal/chat/models'
-import { applyEvent, budgetTone, chatTitle, compact, fillTone, outcomeLabel, percent, pickModel, scoreTone, splitBlocks, usageTotal } from '../chat'
+import { applyEvent, budgetTone, chatTitle, compact, pickModel } from '../chat'
+import ChatTurn from '../ChatTurn'
+import Composer from '../Composer'
 import { errorText } from '../format'
+import { Icon } from '../Icon'
+import ModelPicker from '../ModelPicker'
 import { useProjectRoot } from '../project'
 
 type ChatSelection = { chatID: string; onChat: (id: string) => void }
@@ -50,12 +55,17 @@ function ProjectChat({ root, chatID, onChat }: ChatSelection & { root: string })
       ++selection.current
     }
   }, [chatID, onChat])
-  async function create(account: string, mode: 'read' | 'edit', budget: number) {
+
+  async function create(account: string, mode: 'read' | 'edit', budget: number, prompt: string) {
     const request = selection.current
     setError('')
     try {
       const next = await ChatService.New(root, account, mode, budget)
-      if (request === selection.current && next.Chat) onChat(next.Chat.id)
+      if (!next.Chat) throw new Error('Could not create chat.')
+      if (request !== selection.current) return
+      const id = next.Chat.id
+      await ChatService.Send(id, prompt, pickModel(next, ''))
+      if (request === selection.current) onChat(id)
     } catch (cause) {
       if (request === selection.current) setError(errorText(cause))
     }
@@ -68,17 +78,19 @@ function ProjectChat({ root, chatID, onChat }: ChatSelection & { root: string })
     if (request === selection.current) onChat('')
   }
 
-  return <div className="page">
-    {error && <p className="chat-error" role="status">{error}</p>}
-    {!chatID ? <NewChat root={root} create={create} reportError={setError} /> : state?.Chat ?
-      <Conversation key={state.Chat.id} state={state} reportError={setError} deleteChat={deleteChat} /> :
-      !error && <div className="card">Loading chat…</div>}
-  </div>
+  if (!chatID) return <NewChat root={root} create={create} error={error} reportError={setError} />
+  if (state?.Chat) return <Conversation key={state.Chat.id} state={state} error={error} reportError={setError} deleteChat={deleteChat} />
+  return <div className="page">{error ? <ChatError error={error} /> : <div className="card">Loading chat…</div>}</div>
 }
 
-function NewChat({ root, create, reportError }: {
+function ChatError({ error }: { error: string }) {
+  return error ? <p className="chat-action-error" role="status">{error}</p> : null
+}
+
+function NewChat({ root, create, error, reportError }: {
   root: string
-  create: (account: string, mode: 'read' | 'edit', budget: number) => Promise<void>
+  create: (account: string, mode: 'read' | 'edit', budget: number, prompt: string) => Promise<void>
+  error: string
   reportError: (error: string) => void
 }) {
   const [accounts, setAccounts] = useState<ChatAccount[] | null>(null)
@@ -86,6 +98,9 @@ function NewChat({ root, create, reportError }: {
   const [mode, setMode] = useState<'read' | 'edit'>('read')
   const [budget, setBudget] = useState('300000')
   const [busy, setBusy] = useState(false)
+  const [draft, setDraft] = useState('')
+  const folder = root.split(/[\\/]/).filter(Boolean).pop() ?? root
+  const validBudget = Number.isSafeInteger(Number(budget)) && Number(budget) > 0
 
   useEffect(() => {
     let active = true
@@ -99,40 +114,43 @@ function NewChat({ root, create, reportError }: {
     return () => { active = false }
   }, [root, reportError])
 
-  return <form className="card chat-card" onSubmit={async event => {
-    event.preventDefault()
-    if (!account || busy) return
+  async function submit() {
+    const text = draft.trim()
+    if (!account || busy || !validBudget || !text) return
     setBusy(true)
-    try { await create(account, mode, Number(budget)) } finally { setBusy(false) }
-  }}>
-    <h2>New chat</h2>
-    {accounts?.length === 0 && <p>Add a Claude Code or Codex account on the Accounts page.</p>}
-    <label className="chat-row">Account
-      <select aria-label="Account" value={account} onChange={event => setAccount(event.target.value)} disabled={!accounts?.length}>
-        {accounts?.map(item => <option key={item.Name} value={item.Name}>{item.Name} ({item.CLI})</option>)}
-      </select>
-    </label>
-    <fieldset className="chat-row">
-      <legend>Mode</legend>
-      <label><input type="radio" name="chat-mode" checked={mode === 'read'} onChange={() => setMode('read')} /> Read only</label>
-      <label><input type="radio" name="chat-mode" checked={mode === 'edit'} onChange={() => setMode('edit')} /> Can edit files</label>
-    </fieldset>
-    <label className="chat-row">Token budget
-      <input type="number" min={1} required value={budget} onChange={event => setBudget(event.target.value)} />
-    </label>
-    <div><button type="submit" disabled={!account || busy}>Create</button></div>
-  </form>
+    try { await create(account, mode, Number(budget), text) } finally { setBusy(false) }
+  }
+
+  return <section className="chat-start">
+    <header>
+      <h2>What should we work on?</h2>
+      <p className="chat-folder"><Icon name="folder" size={14} />{folder}</p>
+    </header>
+    <div>
+      <ChatError error={error} />
+      {accounts?.length ? <Composer value={draft} onChange={setDraft} onSubmit={() => void submit()}
+        disabled={!account || busy || !validBudget} placeholder="Describe what you want to work on…"
+        chips={<>
+          <select className="composer-chip" aria-label="Account" value={account} disabled={busy}
+            onChange={event => setAccount(event.target.value)}>
+            {accounts.map(item => <option key={item.Name} value={item.Name}>{item.Name} ({item.CLI})</option>)}
+          </select>
+          <button type="button" className="composer-chip" disabled={busy} onClick={() => setMode(current => current === 'read' ? 'edit' : 'read')}>
+            {mode === 'read' && <Icon name="lock" size={13} />}{mode === 'edit' ? 'Can edit files' : 'Read only'}
+          </button>
+          <label className="composer-chip">Budget
+            <input type="number" min={1} aria-label="Token budget" value={budget} disabled={busy}
+              onChange={event => setBudget(event.target.value)} />
+          </label>
+        </>} /> : accounts ? <p className="chat-start-status">Add a Claude Code or Codex account on the Accounts page.</p> :
+        !error && <p className="chat-start-status" role="status">Loading accounts…</p>}
+    </div>
+  </section>
 }
 
-function Meter({ label, value, width, tone }: { label: string; value: string; width: number; tone: string }) {
-  return <div className="chat-meter">
-    <div className="chat-meter-label"><span>{label}</span><strong>{value}</strong></div>
-    <div className="chat-track" aria-hidden="true"><span className={`chat-${tone}`} style={{ width: `${width}%` }} /></div>
-  </div>
-}
-
-function Conversation({ state, reportError, deleteChat }: {
+function Conversation({ state, error, reportError, deleteChat }: {
   state: ChatState
+  error: string
   reportError: (error: string) => void
   deleteChat: (id: string) => Promise<void>
 }) {
@@ -140,21 +158,35 @@ function Conversation({ state, reportError, deleteChat }: {
   const [draft, setDraft] = useState('')
   const [budget, setBudget] = useState('')
   const [sending, setSending] = useState(false)
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
+  const [rightSlot, setRightSlot] = useState<HTMLElement | null>(null)
   const messages = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const follow = useRef(true)
   const chat = state.Chat
   const turns = chat?.turns
 
   useEffect(() => {
-    if (messages.current) messages.current.scrollTop = messages.current.scrollHeight
-  }, [turns])
+    setTitleSlot(document.getElementById('topbar-title-slot'))
+    setRightSlot(document.getElementById('topbar-right-slot'))
+  }, [])
+
+  useLayoutEffect(() => {
+    const pane = messages.current
+    const list = content.current
+    if (!pane || !list) return
+    const scrollToBottom = () => { if (follow.current) pane.scrollTop = pane.scrollHeight }
+    scrollToBottom()
+    const observer = new ResizeObserver(scrollToBottom)
+    observer.observe(pane)
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [])
 
   if (!chat) return null
   const { id } = chat
-  const { Running, Score, Used, BudgetState } = state
-  const tiers = state.Tiers ?? []
-  const locked = tiers.find(tier => !tier.Unlocked)
+  const { Running, Used, BudgetState } = state
   const model = pickModel(state, selectedModel)
-  const fill = percent(Score.Fill * 100, 100)
   const over = BudgetState === 'over'
 
   async function act(action: () => Promise<unknown>) {
@@ -175,70 +207,41 @@ function Conversation({ state, reportError, deleteChat }: {
     } finally { setSending(false) }
   }
 
-  return <section className="card chat-conversation">
-    <header className="chat-card">
-      <div className="chat-heading">
-        <div><h2>{chatTitle(chat)}</h2><div className="chat-meta">{chat.account} · {chat.mode === 'edit' ? 'Can edit files' : 'Read only'}</div></div>
-        <button type="button" onClick={() => void act(() => deleteChat(id))}>Delete</button>
-      </div>
-      <label className="chat-row">Model
-        <select aria-label="Model" value={model} onChange={event => setSelectedModel(event.target.value)} disabled={Running || !tiers.length}>
-          {!model && <option value="" disabled>No unlocked model</option>}
-          {tiers.map(({ Tier, Unlocked }) => <option key={Tier.model} value={Tier.model} disabled={!Unlocked}>
-            {Tier.label}{Unlocked ? '' : ` — locked (needs ${Tier.min_score})`}
-          </option>)}
-        </select>
-      </label>
-      <div className="chat-meters">
-        <Meter label="Confidence" value={String(Score.Value)} width={percent(Score.Value, 100)} tone={scoreTone(Score.Value)} />
-        <Meter label="Context" value={`${fill}% full`} width={fill} tone={fillTone(Score.Fill)} />
-        <Meter label="Budget" value={`${compact(Used)} / ${compact(chat.budget)}`} width={percent(Used, chat.budget)} tone={budgetTone(BudgetState)} />
-      </div>
-      {locked && <div className="chat-row"><span className="chat-meta">{locked.Reason}</span>
-        <button type="button" disabled={Running} onClick={() => void act(() => ChatService.Fresh(id))}>Start fresh from summary</button>
-      </div>}
-    </header>
+  return <section className="chat-open">
+    <ModelPicker state={state} value={model} onChange={setSelectedModel} disabled={Running || sending}
+      onFresh={() => void act(() => ChatService.Fresh(id))} />
+    {titleSlot && createPortal(<div className="chat-top-title">
+      {chatTitle(chat)} <span>· {chat.account} · {chat.mode === 'edit' ? 'Can edit files' : 'Read only'}</span>
+    </div>, titleSlot)}
+    {rightSlot && createPortal(<button type="button" className="chat-quiet" aria-label="Delete chat"
+      onClick={() => void act(() => deleteChat(id))}><Icon name="x" size={14} />Delete</button>, rightSlot)}
 
-    <div className="chat-messages" ref={messages}>
-      {turns?.map((turn, index) => <article className="chat-turn" key={index}>
-        <div className="chat-user">
-          <div className="chat-text">{turn.prompt}</div>
-          {turn.steers?.map((steer, n) => <div className="chat-text chat-meta" key={n}>Steer: {steer}</div>)}
-        </div>
-        <div className="chat-reply">
-          {splitBlocks(turn.reply).map((block, n) => block.kind === 'code' ?
-            <pre key={n}><code>{block.text}</code></pre> : <div key={n} className="chat-text">{block.text}</div>)}
-          {!!turn.tools?.length && <details>
-            <summary>{turn.tools.length} {turn.tools.length === 1 ? "tool call" : "tool calls"}</summary>
-            <ul>{turn.tools.map((tool, n) => <li key={n}>{tool}</li>)}</ul>
-          </details>}
-          <footer className="chat-meta">{turn.model} · {compact(usageTotal(turn.usage))} tokens · {outcomeLabel(turn.outcome)}</footer>
-          {turn.error && <div className="chat-error">{turn.error}</div>}
-        </div>
-      </article>)}
+    <div className="chat-scroll" ref={messages} onScroll={event => {
+      const pane = event.currentTarget
+      follow.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight <= 24
+    }}>
+      <div className="chat-turns" ref={content}>
+        {turns?.map((turn, index) => <ChatTurn key={index} turn={turn} running={Running && index === turns.length - 1} />)}
+      </div>
     </div>
 
-    <div className="chat-card chat-composer">
-      <textarea aria-label={Running ? 'Steer the running turn' : 'Message'} rows={3} value={draft} disabled={over}
-        placeholder={Running ? 'Steer the running turn…' : 'Write a message…'} onChange={event => setDraft(event.target.value)}
-        onKeyDown={event => {
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-            event.preventDefault()
-            void submit()
-          }
-        }} />
-      <div className="chat-row">
-        <button type="button" disabled={over || sending || !draft.trim()} onClick={() => void submit()}>{Running ? 'Steer' : 'Send'}</button>
-        {Running && <button type="button" onClick={() => void act(() => ChatService.Stop(id))}>Stop</button>}
-      </div>
-      {over && <form className="chat-row" onSubmit={event => {
-        event.preventDefault()
-        void act(() => ChatService.SetBudget(id, Number(budget)))
-      }}>
-        <span className="chat-error">Token budget used up.</span>
-        <input type="number" aria-label="New token budget" min={Used + 1} required value={budget} onChange={event => setBudget(event.target.value)} />
-        <button type="submit">Raise budget</button>
-      </form>}
+    <div className="chat-dock">
+      <ChatError error={error} />
+      <Composer value={draft} onChange={setDraft} onSubmit={() => void submit()} running={Running} disabled={over || sending}
+        onStop={() => void act(() => ChatService.Stop(id))}
+        placeholder={Running ? 'Steer the running turn…' : 'Reply… (Enter to send)'}
+        chips={<span className="composer-chip" title="Token budget">
+          <span className={`chat-budget-dot chat-${budgetTone(BudgetState)}`} aria-hidden="true" />
+          {compact(Used)} / {compact(chat.budget)}
+        </span>}
+        inputReplacement={over ? <form className="chat-raise-budget" onSubmit={event => {
+          event.preventDefault()
+          void act(() => ChatService.SetBudget(id, Number(budget)))
+        }}>
+          <span>Token budget used up.</span>
+          <input type="number" aria-label="New token budget" min={Used + 1} required value={budget} onChange={event => setBudget(event.target.value)} />
+          <button type="submit">Raise budget</button>
+        </form> : undefined} />
     </div>
   </section>
 }
