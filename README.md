@@ -119,6 +119,74 @@ keyboard-driven UI for the current project:
 When stdin or stdout is not a terminal (scripts, agents), `openroute` alone
 still prints a usage error and exits 2, and `openroute run` is unchanged.
 
+## Desktop app
+
+A desktop app for macOS, Windows and Linux with the same features as the
+interactive UI, plus token-usage analytics. Pick a project in the sidebar, or
+"All projects", and open a page:
+
+- **Usage**: tokens used per day by Claude Code and Codex, read from the
+  session logs of every account folder (`~/.claude`, `~/.codex`, and the login
+  folders of your extra accounts). A heatmap shows the last year; hover over or
+  focus a day to see its total, split into input, cache and output, by
+  account. Click a day for its sessions. Filters pick accounts, tools, a year,
+  and whether cache reads count; tiles show the busiest day and streaks, and
+  charts break usage down by account, model and project. Runs that went
+  through openroute show as a count, not as extra tokens. Counts are cached in
+  `~/.openrouting/usage-cache.json`, which keeps days whose logs the CLIs have
+  since deleted.
+- **New run**: write a brief, see the kind's route and each backend's sign-in
+  status, preview the prompt, and run it, with the output shown as it arrives.
+  Runs go through `openroute run`, so they're checked, routed and logged like
+  scripted runs.
+- **History**: runs across projects or for one project, with totals, run
+  details and memory notes.
+- **Accounts**: add, sign in, test and remove accounts. Sign-in runs the CLI's
+  own login and shows its output; links open in your browser, a box sends a
+  pasted code to it, and "Open in Terminal instead" is there for logins that
+  need a real terminal.
+- **Routes**: reorder, change, add and remove each kind's steps in the global
+  config or the selected project's. Every save is checked first.
+
+Nothing is sent anywhere: the app reads local logs and configs, and runs your
+agent CLIs only when you start a run, a test or a sign-in.
+
+**Download** from the [latest release](https://github.com/Curmens/openrouting/releases/latest):
+
+| Platform | File |
+|---|---|
+| macOS (Apple silicon and Intel) | `openroute-desktop-darwin-universal.zip` |
+| Windows x64 | `openroute-desktop-windows-amd64.exe` |
+| Windows ARM64 | `openroute-desktop-windows-arm64.exe` |
+| Linux x64 | `openroute-desktop-linux-amd64.tar.gz` |
+| Linux ARM64 | `openroute-desktop-linux-arm64.tar.gz` |
+
+The builds are not signed by Apple or Microsoft, so the first start needs one
+extra step:
+
+- **macOS 12 or later**: unzip and move `openroute.app` to Applications. Open
+  it once; when macOS says it can't check the app, go to System Settings ›
+  Privacy & Security and click **Open Anyway** (on macOS 14 and earlier,
+  right-click the app and choose **Open** instead). Or run
+  `xattr -dr com.apple.quarantine /Applications/openroute.app`.
+- **Windows 10 or 11**: run the `.exe`; if SmartScreen stops it, click **More
+  info**, then **Run anyway**. The app needs the WebView2 runtime, which
+  Windows 10 and 11 normally include.
+- **Linux** (Debian 12, Ubuntu 24.04, Fedora 38 or later): needs GTK 3 and
+  WebKitGTK 4.1 (`libwebkit2gtk-4.1-0` on Debian and Ubuntu, `webkit2gtk4.1`
+  on Fedora). Unpack the archive and run
+  `./openroute-desktop/install.sh`, which installs
+  `~/.local/bin/openroute-desktop` with a menu entry and icon.
+
+The desktop app finds your agent CLIs on the PATH your login shell sets up, so
+install and sign in to them as for the command line. It doesn't install the
+`openroute` command; get that separately (see [Install](#install)) to script
+runs.
+
+To build it yourself you need Go, Node.js and the
+[Wails 3](https://v3.wails.io) CLI; run `desktop/build.sh darwin`, `windows` or
+`linux` (Linux builds in Docker). The files go to `desktop/release/`.
+
 ## Running a task
 
 A brief is plain text with four required fields:
