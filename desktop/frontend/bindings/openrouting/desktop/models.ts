@@ -3,6 +3,12 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as chat$0 from "../internal/chat/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as confidence$0 from "../internal/confidence/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as usage$0 from "../internal/usage/models.js";
 
 export interface AccountInfo {
@@ -65,6 +71,33 @@ export interface BriefFields {
 export interface CLIChoice {
     "Name": string;
     "DefaultDir": string;
+}
+
+export interface ChatAccount {
+    "Name": string;
+    "CLI": string;
+    "Location": string;
+    "Tiers": confidence$0.Tier[] | null;
+}
+
+export interface ChatEvent {
+    "ID": string;
+    "Event": chat$0.Event;
+}
+
+export interface ChatSummary {
+    "ID": string;
+    "Title": string;
+    "Project": string;
+    "Account": string;
+    "Backend": string;
+    "Model": string;
+    "Updated": string;
+    "Used": number;
+    "Budget": number;
+    "Score": number;
+    "Running": boolean;
+    "Turns": number;
 }
 
 export interface KindInfo {

@@ -10,6 +10,21 @@
     "enabled": true,
     "budget": 800
   },
+  "chat": {
+    "budget": 300000,
+    "context_window": 200000,
+    "tiers": {
+      "claude": [
+        {"model": "haiku", "min_score": 0, "label": "Haiku"},
+        {"model": "sonnet", "min_score": 40, "label": "Sonnet"},
+        {"model": "opus", "min_score": 70, "label": "Opus"}
+      ],
+      "codex": [
+        {"model": "gpt-5.6-luna", "min_score": 0, "label": "GPT-5.6 Luna"},
+        {"model": "gpt-6-luna", "min_score": 50, "label": "GPT-6 Luna"}
+      ]
+    }
+  },
   "backends": {
     "claude": {
       "description": "Claude Code CLI (Claude subscription or API key)",

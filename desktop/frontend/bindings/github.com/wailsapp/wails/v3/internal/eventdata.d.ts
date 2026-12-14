@@ -8,10 +8,15 @@ import type { Events } from "@wailsio/runtime";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import type * as main$0 from "../../../../../openrouting/desktop/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import type * as chat$0 from "../../../../../openrouting/internal/chat/models.js";
 
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
+            "chat:event": main$0.ChatEvent;
+            "chat:state": chat$0.ChatState;
             "login:done": main$0.LoginDone;
             "login:output": main$0.LoginOutput;
             "run:done": main$0.RunDone;

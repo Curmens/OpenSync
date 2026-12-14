@@ -5,10 +5,11 @@ import HistoryPage from './pages/HistoryPage'
 import RunPage from './pages/RunPage'
 import AccountsPage from './pages/AccountsPage'
 import RoutesPage from './pages/RoutesPage'
+import ChatPage from './pages/ChatPage'
 
-export type Page = 'run' | 'usage' | 'history' | 'accounts' | 'routes'
+export type Page = 'chat' | 'run' | 'usage' | 'history' | 'accounts' | 'routes'
 
-const titles: Record<Page, string> = { run: 'Run', usage: 'Usage', history: 'History', accounts: 'Accounts', routes: 'Routes' }
+const titles: Record<Page, string> = { chat: 'Chat', run: 'Run', usage: 'Usage', history: 'History', accounts: 'Accounts', routes: 'Routes' }
 
 export default function App() {
   const [page, setPage] = useState<Page>(() => {
@@ -33,6 +34,7 @@ export default function App() {
           <h1>{titles[page]}</h1>
         </header>
         <div className="page-area">
+          {page === 'chat' && <ChatPage projectID={projectID} />}
           {page === 'run' && <RunPage projectID={projectID} />}
           {page === 'usage' && <UsagePage projectID={projectID} />}
           {page === 'history' && <HistoryPage projectID={projectID} />}

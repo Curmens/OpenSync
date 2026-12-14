@@ -80,6 +80,7 @@ func StartTurn(s Spec, prompt string) (*Run, error) {
 	cmd := exec.Command(s.Bin, Args(s)...)
 	cmd.Dir = s.Dir
 	cmd.Env = append(os.Environ(), s.Env...)
+	runproc.OwnGroup(cmd) // Stop must reach the tools the CLI started too
 	r := &Run{events: make(chan Event, 32)}
 	var parser Parser
 	var err error
@@ -169,7 +170,7 @@ func (r *Run) stream(parser Parser, budget int64) {
 			}
 		}
 		if exited {
-			if code, _ := r.proc.Result(); code != 0 && !terminal {
+			if code, _ := r.proc.Result(); code != 0 && !terminal && !r.proc.Cancelled() {
 				text := stderr[(nextStderr+len(stderr)-1)%len(stderr)]
 				if text == "" {
 					text = fmt.Sprintf("exit code %d", code)
