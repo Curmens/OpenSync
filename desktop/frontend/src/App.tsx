@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
+import type { CSSProperties } from 'react'
 import Sidebar from './Sidebar'
 import TopBar from './TopBar'
+import { Icon } from './Icon'
+import RightPanel, { clampPanelWidth } from './RightPanel'
 import UsagePage from './pages/UsagePage'
 import HistoryPage from './pages/HistoryPage'
 import RunPage from './pages/RunPage'
@@ -20,6 +23,11 @@ export default function App() {
   const [projectID, setProjectID] = useState(() => localStorage.getItem('openroute.project') ?? '')
   const [chatID, setChatID] = useState(() => localStorage.getItem(`openroute.chat.${projectID}`) ?? '')
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('openroute.sidebar') === 'true')
+  const [panel, setPanel] = useState(() => localStorage.getItem('openroute.panel') === 'true')
+  const [panelWidth, setPanelWidth] = useState(() => {
+    const saved = Number(localStorage.getItem('openroute.panelWidth') || '380')
+    return Number.isFinite(saved) ? clampPanelWidth(saved) : 380
+  })
 
   useEffect(() => {
     localStorage.setItem('openroute.page', page)
@@ -37,6 +45,14 @@ export default function App() {
     localStorage.setItem('openroute.sidebar', String(collapsed))
   }, [collapsed])
 
+  useEffect(() => {
+    localStorage.setItem('openroute.panel', String(panel))
+  }, [panel])
+
+  useEffect(() => {
+    localStorage.setItem('openroute.panelWidth', String(panelWidth))
+  }, [panelWidth])
+
   function selectProject(id: string) {
     if (id === projectID) return
     setProjectID(id)
@@ -44,13 +60,17 @@ export default function App() {
   }
 
   return (
-    <div className="shell" data-collapsed={collapsed}>
+    <div className="shell" data-collapsed={collapsed} data-panel={panel}
+      style={{ '--panel-width': `${panelWidth}px` } as CSSProperties}>
       <Sidebar page={page} onPage={setPage} projectID={projectID} onProject={selectProject}
         chatID={chatID} onChat={setChatID} onCollapse={() => setCollapsed(true)} />
       <main className="center">
-        <TopBar title={titles[page]} onExpand={collapsed ? () => setCollapsed(false) : undefined} />
+        <TopBar title={titles[page]} onExpand={collapsed ? () => setCollapsed(false) : undefined}
+          right={<button type="button" className="shell-icon-button" aria-label={panel ? 'Hide files panel' : 'Show files panel'}
+            aria-pressed={panel} onClick={() => setPanel((open) => !open)}><Icon name="panelRight" /></button>} />
         <div className="center-body" data-page={page}>
-          {page === 'chat' && <ChatPage key={projectID} projectID={projectID} chatID={chatID} onChat={setChatID} />}
+          {page === 'chat' && <ChatPage key={projectID} projectID={projectID} chatID={chatID} onChat={setChatID}
+            onAccounts={() => setPage('accounts')} />}
           {page === 'run' && <RunPage projectID={projectID} />}
           {page === 'usage' && <UsagePage projectID={projectID} />}
           {page === 'history' && <HistoryPage projectID={projectID} />}
@@ -58,6 +78,7 @@ export default function App() {
           {page === 'routes' && <RoutesPage projectID={projectID} />}
         </div>
       </main>
+      {panel && <RightPanel key={projectID} projectID={projectID} width={panelWidth} onWidth={setPanelWidth} onClose={() => setPanel(false)} />}
     </div>
   )
 }

@@ -25,6 +25,7 @@ func main() {
 		Services: []application.Service{
 			application.NewService(NewUsageService()),
 			application.NewService(&ProjectsService{}),
+			application.NewService(&FilesService{}),
 			application.NewService(&HistoryService{}),
 			application.NewService(NewRunService()),
 			application.NewService(&AccountsService{}),

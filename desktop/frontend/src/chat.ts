@@ -1,5 +1,13 @@
 import type { ChatState, Event, Turn, Usage } from '../bindings/openrouting/internal/chat/models'
 
+export function isAuthError(text: string): boolean {
+  return /\b(?:not logged in|please run \/login|401|unauthorized|missing bearer|invalid api key|authentication|login required)\b/i.test(text)
+}
+
+export function signInCommand(text: string): boolean {
+  return /^\/(?:login|logout)(?:\s|$)/i.test(text.trim())
+}
+
 export function usageTotal(u: Usage): number {
   return u.Input + u.CacheWrite + u.CacheRead + u.Output
 }

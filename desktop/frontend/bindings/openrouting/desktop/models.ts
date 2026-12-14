@@ -73,6 +73,18 @@ export interface CLIChoice {
     "DefaultDir": string;
 }
 
+export interface Change {
+    "path": string;
+    "status": string;
+    "staged": boolean;
+}
+
+export interface ChangesResult {
+    "repo": boolean;
+    "changes": Change[] | null;
+    "message": string;
+}
+
 export interface ChatAccount {
     "Name": string;
     "CLI": string;
@@ -98,6 +110,34 @@ export interface ChatSummary {
     "Score": number;
     "Running": boolean;
     "Turns": number;
+}
+
+export interface DiffLine {
+    "kind": string;
+    "text": string;
+    "old": number;
+    "new": number;
+}
+
+export interface FileContent {
+    "path": string;
+    "text": string;
+    "binary": boolean;
+    "tooLarge": boolean;
+    "size": number;
+}
+
+export interface FileDiff {
+    "path": string;
+    "binary": boolean;
+    "lines": DiffLine[] | null;
+}
+
+export interface FileEntry {
+    "name": string;
+    "path": string;
+    "dir": boolean;
+    "size": number;
 }
 
 export interface KindInfo {

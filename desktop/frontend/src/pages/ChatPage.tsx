@@ -2,10 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Events } from '@wailsio/runtime'
 import * as $events from '../../bindings/events'
-import { ChatService } from '../../bindings/openrouting/desktop'
+import { AccountsService, ChatService } from '../../bindings/openrouting/desktop'
 import type { ChatAccount } from '../../bindings/openrouting/desktop/models'
 import type { ChatState } from '../../bindings/openrouting/internal/chat/models'
-import { applyEvent, budgetTone, chatTitle, compact, pickModel } from '../chat'
+import { applyEvent, budgetTone, chatTitle, compact, pickModel, signInCommand } from '../chat'
 import ChatTurn from '../ChatTurn'
 import Composer from '../Composer'
 import { errorText } from '../format'
@@ -13,18 +13,19 @@ import { Icon } from '../Icon'
 import ModelPicker from '../ModelPicker'
 import { useProjectRoot } from '../project'
 
-type ChatSelection = { chatID: string; onChat: (id: string) => void }
+type ChatSelection = { chatID: string; onChat: (id: string) => void; onAccounts: () => void }
+const signInCommandError = "Sign-in doesn't work inside a chat. Sign in on the Accounts page."
 
-export default function ChatPage({ projectID, chatID, onChat }: ChatSelection & { projectID: string }) {
+export default function ChatPage({ projectID, chatID, onChat, onAccounts }: ChatSelection & { projectID: string }) {
   const { root, error } = useProjectRoot(projectID)
   if (!root) return <div className="page"><div className="card">
     {root === undefined ? 'Loading project…' : 'Pick a project in the sidebar to chat in its folder.'}
     {error && <p role="status">{error}</p>}
   </div></div>
-  return <ProjectChat key={JSON.stringify([root, chatID])} root={root} chatID={chatID} onChat={onChat} />
+  return <ProjectChat key={JSON.stringify([root, chatID])} root={root} chatID={chatID} onChat={onChat} onAccounts={onAccounts} />
 }
 
-function ProjectChat({ root, chatID, onChat }: ChatSelection & { root: string }) {
+function ProjectChat({ root, chatID, onChat, onAccounts }: ChatSelection & { root: string }) {
   const [state, setState] = useState<ChatState | null>(null)
   const [error, setError] = useState('')
   const selection = useRef(0)
@@ -78,23 +79,29 @@ function ProjectChat({ root, chatID, onChat }: ChatSelection & { root: string })
     if (request === selection.current) onChat('')
   }
 
-  if (!chatID) return <NewChat root={root} create={create} error={error} reportError={setError} />
-  if (state?.Chat) return <Conversation key={state.Chat.id} state={state} error={error} reportError={setError} deleteChat={deleteChat} />
+  if (!chatID) return <NewChat root={root} create={create} error={error} reportError={setError} onAccounts={onAccounts} />
+  if (state?.Chat) return <Conversation key={state.Chat.id} state={state} error={error} reportError={setError}
+    deleteChat={deleteChat} onAccounts={onAccounts} />
   return <div className="page">{error ? <ChatError error={error} /> : <div className="card">Loading chat…</div>}</div>
 }
 
-function ChatError({ error }: { error: string }) {
-  return error ? <p className="chat-action-error" role="status">{error}</p> : null
+function ChatError({ error, onAccounts }: { error: string; onAccounts?: () => void }) {
+  return error ? <p className="chat-action-error" role="status">
+    {error}
+    {error === signInCommandError && onAccounts && <> <button type="button" className="chat-accounts-link" onClick={onAccounts}>Open Accounts</button></>}
+  </p> : null
 }
 
-function NewChat({ root, create, error, reportError }: {
+function NewChat({ root, create, error, reportError, onAccounts }: {
   root: string
   create: (account: string, mode: 'read' | 'edit', budget: number, prompt: string) => Promise<void>
   error: string
   reportError: (error: string) => void
+  onAccounts: () => void
 }) {
   const [accounts, setAccounts] = useState<ChatAccount[] | null>(null)
   const [account, setAccount] = useState('')
+  const [statuses, setStatuses] = useState<Awaited<ReturnType<typeof AccountsService.Statuses>> | null>(null)
   const [mode, setMode] = useState<'read' | 'edit'>('read')
   const [budget, setBudget] = useState('300000')
   const [busy, setBusy] = useState(false)
@@ -108,6 +115,12 @@ function NewChat({ root, create, error, reportError }: {
       if (!active) return
       setAccounts(list ?? [])
       setAccount(list?.[0]?.Name ?? '')
+      if (list?.length) void AccountsService.Statuses(root).then(next => {
+        if (!active) return
+        setStatuses(next)
+        const signedIn = list.find(item => next?.[item.Name]?.State === 'signed in')
+        if (signedIn) setAccount(current => next?.[current]?.State === 'not signed in' ? signedIn.Name : current)
+      }, () => { /* Status checks are advisory. */ })
     }).catch((cause: unknown) => {
       if (active) reportError(errorText(cause))
     })
@@ -116,6 +129,7 @@ function NewChat({ root, create, error, reportError }: {
 
   async function submit() {
     const text = draft.trim()
+    if (signInCommand(text)) return reportError(signInCommandError)
     if (!account || busy || !validBudget || !text) return
     setBusy(true)
     try { await create(account, mode, Number(budget), text) } finally { setBusy(false) }
@@ -127,13 +141,15 @@ function NewChat({ root, create, error, reportError }: {
       <p className="chat-folder"><Icon name="folder" size={14} />{folder}</p>
     </header>
     <div>
-      <ChatError error={error} />
+      <ChatError error={error} onAccounts={onAccounts} />
       {accounts?.length ? <Composer value={draft} onChange={setDraft} onSubmit={() => void submit()}
         disabled={!account || busy || !validBudget} placeholder="Describe what you want to work on…"
         chips={<>
           <select className="composer-chip" aria-label="Account" value={account} disabled={busy}
             onChange={event => setAccount(event.target.value)}>
-            {accounts.map(item => <option key={item.Name} value={item.Name}>{item.Name} ({item.CLI})</option>)}
+            {accounts.map(item => <option key={item.Name} value={item.Name}>
+              {item.Name} ({item.CLI}){statuses?.[item.Name]?.State === 'not signed in' ? ' — not signed in' : ''}
+            </option>)}
           </select>
           <button type="button" className="composer-chip" disabled={busy} onClick={() => setMode(current => current === 'read' ? 'edit' : 'read')}>
             {mode === 'read' && <Icon name="lock" size={13} />}{mode === 'edit' ? 'Can edit files' : 'Read only'}
@@ -144,15 +160,20 @@ function NewChat({ root, create, error, reportError }: {
           </label>
         </>} /> : accounts ? <p className="chat-start-status">Add a Claude Code or Codex account on the Accounts page.</p> :
         !error && <p className="chat-start-status" role="status">Loading accounts…</p>}
+      {statuses?.[account]?.State === 'not signed in' && <p className="chat-sign-in-hint">
+        {account} isn't signed in.{' '}
+        <button type="button" className="chat-accounts-link" onClick={onAccounts}>Sign in on the Accounts page</button>
+      </p>}
     </div>
   </section>
 }
 
-function Conversation({ state, error, reportError, deleteChat }: {
+function Conversation({ state, error, reportError, deleteChat, onAccounts }: {
   state: ChatState
   error: string
   reportError: (error: string) => void
   deleteChat: (id: string) => Promise<void>
+  onAccounts: () => void
 }) {
   const [selectedModel, setSelectedModel] = useState('')
   const [draft, setDraft] = useState('')
@@ -196,6 +217,7 @@ function Conversation({ state, error, reportError, deleteChat }: {
 
   async function submit() {
     const text = draft.trim()
+    if (signInCommand(text)) return reportError(signInCommandError)
     if (!text || over || sending) return
     setSending(true)
     try {
@@ -221,12 +243,13 @@ function Conversation({ state, error, reportError, deleteChat }: {
       follow.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight <= 24
     }}>
       <div className="chat-turns" ref={content}>
-        {turns?.map((turn, index) => <ChatTurn key={index} turn={turn} running={Running && index === turns.length - 1} />)}
+        {turns?.map((turn, index) => <ChatTurn key={index} turn={turn}
+          running={Running && index === turns.length - 1} onAccounts={onAccounts} />)}
       </div>
     </div>
 
     <div className="chat-dock">
-      <ChatError error={error} />
+      <ChatError error={error} onAccounts={onAccounts} />
       <Composer value={draft} onChange={setDraft} onSubmit={() => void submit()} running={Running} disabled={over || sending}
         onStop={() => void act(() => ChatService.Stop(id))}
         placeholder={Running ? 'Steer the running turn…' : 'Reply… (Enter to send)'}
