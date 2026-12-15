@@ -27,8 +27,9 @@ func SettingsFrom(cfg *ojson.Object) Settings {
 				continue
 			}
 			score, _ := ojson.Int(tier.Val("min_score"))
+			cost, _ := ojson.Float(tier.Val("cost"))
 			s.Tiers[backend] = append(s.Tiers[backend], confidence.Tier{
-				Model: tier.Str("model"), MinScore: int(score), Label: tier.Str("label"),
+				Model: tier.Str("model"), MinScore: int(score), Label: tier.Str("label"), Cost: cost,
 			})
 		}
 	}

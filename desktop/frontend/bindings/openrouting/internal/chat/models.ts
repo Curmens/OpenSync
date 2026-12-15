@@ -32,6 +32,14 @@ export interface ChatState {
     "Running": boolean;
 }
 
+export interface CostOption {
+    "Model": string;
+    "Label": string;
+    "Unlocked": boolean;
+    "Cost": number;
+    "Estimate": number;
+}
+
 export interface Event {
     "Kind": string;
     "Text": string;
@@ -41,6 +49,12 @@ export interface Event {
     "Usage": Usage;
     "ContextWindow": number;
     "Error": string;
+}
+
+export interface Suggestion {
+    "Model": string;
+    "NextTurn": number;
+    "Options": CostOption[] | null;
 }
 
 export interface TierState {

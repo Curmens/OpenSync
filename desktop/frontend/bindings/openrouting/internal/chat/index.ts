@@ -4,7 +4,9 @@
 export type {
     Chat,
     ChatState,
+    CostOption,
     Event,
+    Suggestion,
     TierState,
     Turn,
     Usage

@@ -390,6 +390,41 @@ func (m *Manager) SetBudget(id string, budget int64) error {
 	return err
 }
 
+// SetModel selects an unlocked model for the chat's next turn.
+func (m *Manager) SetModel(id, model string) error {
+	m.mu.Lock()
+	var c *Chat
+	var err error
+	if live := m.live[id]; live != nil {
+		c = live.chat
+	} else if c, err = m.Store.Load(id); err != nil {
+		m.mu.Unlock()
+		return err
+	}
+	tiers := m.settings(c.Project).Tiers[c.Backend]
+	if !slices.ContainsFunc(tiers, func(tier confidence.Tier) bool { return tier.Model == model }) {
+		m.mu.Unlock()
+		return fmt.Errorf("unknown model %q", model)
+	}
+	if ok, reason := confidence.Allowed(tiers, model, c.Score()); !ok {
+		m.mu.Unlock()
+		return errors.New(reason)
+	}
+	previous := c.Model
+	c.Model = model
+	var snapshot *Chat
+	if err = m.Store.Save(c); err != nil {
+		c.Model = previous
+	} else if m.OnChange != nil {
+		snapshot = snapshotChat(c)
+	}
+	m.mu.Unlock()
+	if snapshot != nil {
+		m.OnChange(snapshot)
+	}
+	return err
+}
+
 func (m *Manager) Stop(id string) error {
 	m.mu.Lock()
 	live := m.live[id]

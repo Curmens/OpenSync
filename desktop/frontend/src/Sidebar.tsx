@@ -20,6 +20,7 @@ type SidebarProps = {
 }
 
 const workspace = {
+  sessions: 'Sessions',
   usage: 'Usage',
   history: 'History',
   run: 'Run brief',

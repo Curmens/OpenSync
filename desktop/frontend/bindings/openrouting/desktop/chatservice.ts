@@ -33,12 +33,20 @@ export function New(root: string, account: string, mode: string, budget: number)
     return $Call.ByID(687701875, root, account, mode, budget);
 }
 
+export function Prompts(q: $models.PromptQuery): $CancellablePromise<$models.PromptItem[] | null> {
+    return $Call.ByID(2907970038, q);
+}
+
 export function Send(id: string, prompt: string, model: string): $CancellablePromise<void> {
     return $Call.ByID(2164379061, id, prompt, model);
 }
 
 export function SetBudget(id: string, budget: number): $CancellablePromise<void> {
     return $Call.ByID(3643439740, id, budget);
+}
+
+export function SetModel(id: string, model: string): $CancellablePromise<void> {
+    return $Call.ByID(735392502, id, model);
 }
 
 export function State(id: string): $CancellablePromise<chat$0.ChatState> {
@@ -51,4 +59,8 @@ export function Steer(id: string, text: string): $CancellablePromise<void> {
 
 export function Stop(id: string): $CancellablePromise<void> {
     return $Call.ByID(1056555915, id);
+}
+
+export function Suggest(id: string): $CancellablePromise<chat$0.Suggestion> {
+    return $Call.ByID(2207942959, id);
 }

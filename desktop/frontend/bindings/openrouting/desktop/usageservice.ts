@@ -13,6 +13,14 @@ export function DayDetail(date: string, accounts: string[] | null, tools: string
     return $Call.ByID(2898847301, date, accounts, tools);
 }
 
+export function Prompts(q: $models.PromptQuery): $CancellablePromise<$models.PromptItem[] | null> {
+    return $Call.ByID(2341698285, q);
+}
+
 export function Report(q: $models.UsageQuery): $CancellablePromise<$models.UsageReport> {
     return $Call.ByID(1366169604, q);
+}
+
+export function Sessions(days: number): $CancellablePromise<$models.SessionInfo[] | null> {
+    return $Call.ByID(3446884171, days);
 }
