@@ -122,8 +122,24 @@ still prints a usage error and exits 2, and `openroute run` is unchanged.
 ## Desktop app
 
 A desktop app for macOS, Windows and Linux with the same features as the
-interactive UI, plus token-usage analytics. Pick a project in the sidebar, or
-"All projects", and open a page:
+interactive UI, plus chats with your agent CLIs, a Sessions cockpit and
+token-usage analytics. Pick a project in the sidebar, or "All projects", and
+open a page:
+
+- **Chats**: chat with Claude Code or Codex in the selected project, under one
+  of your accounts, read-only or allowed to edit files. The model picker only
+  unlocks stronger models as the chat's confidence score allows, and each chat
+  shows its context use and token budget. Type while a turn runs to steer it,
+  or stop it. Replies render as markdown, with tool calls folded into steps.
+  The right panel shows the project's files and its uncommitted changes as a
+  diff.
+- **Sessions**: a cockpit for every project at once. **Live** shows running
+  and recent chats with their meters, Steer and Stop, a model picker and a
+  suggestion when a cheaper unlocked model would do; **Prompts** lists the
+  prompts you sent from the app, Claude Code and Codex, searchable by text,
+  project, account and period; **Sessions** lists recent chats and CLI
+  sessions with their tokens. Model costs are relative weights you can change
+  under `chat.tiers` in the config.
 
 - **Usage**: tokens used per day by Claude Code and Codex, read from the
   session logs of every account folder (`~/.claude`, `~/.codex`, and the login
@@ -148,8 +164,11 @@ interactive UI, plus token-usage analytics. Pick a project in the sidebar, or
 - **Routes**: reorder, change, add and remove each kind's steps in the global
   config or the selected project's. Every save is checked first.
 
-Nothing is sent anywhere: the app reads local logs and configs, and runs your
-agent CLIs only when you start a run, a test or a sign-in.
+The app itself sends nothing anywhere: it reads local logs and configs, and
+runs your agent CLIs only when you start a chat, a run, a test or a sign-in.
+Chats and runs send your prompts to the model through those CLIs, as using
+them directly would. Themes (Eucalyptus, Claude, Breeze) and light or dark
+mode are in the menu at the bottom of the sidebar.
 
 **Download** from the [latest release](https://github.com/Curmens/openrouting/releases/latest):
 
