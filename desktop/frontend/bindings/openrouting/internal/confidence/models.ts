@@ -24,4 +24,9 @@ export interface Tier {
     "model": string;
     "min_score": number;
     "label": string;
+
+    /**
+     * Relative cost per token; zero means unknown.
+     */
+    "cost": number;
 }

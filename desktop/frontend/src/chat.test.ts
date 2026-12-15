@@ -59,7 +59,7 @@ it('classifies score, fill, and budget at their thresholds', () => {
 
 it('prefers an unlocked requested model, then the current model, then the last unlocked tier', () => {
   const tier = (model: string, Unlocked: boolean): TierState => ({
-    Tier: { model, min_score: 0, label: model }, Unlocked, Reason: '',
+    Tier: { model, min_score: 0, label: model, cost: 0 }, Unlocked, Reason: '',
   })
   const tiers = [tier('base', true), tier('high', true), tier('locked', false)]
   expect(pickModel({ ...state, Tiers: tiers }, 'high')).toBe('high')

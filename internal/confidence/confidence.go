@@ -17,9 +17,10 @@ const (
 )
 
 type Tier struct {
-	Model    string `json:"model"`
-	MinScore int    `json:"min_score"`
-	Label    string `json:"label"`
+	Model    string  `json:"model"`
+	MinScore int     `json:"min_score"`
+	Label    string  `json:"label"`
+	Cost     float64 `json:"cost"` // Relative cost per token; zero means unknown.
 }
 
 type Score struct {

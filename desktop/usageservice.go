@@ -14,6 +14,7 @@ type UsageService struct {
 	mu        sync.Mutex
 	cachePath string
 	cache     *usage.Cache
+	prompts   *usage.PromptIndex
 	sources   func() []usage.Source
 	ledger    func() map[string]usage.LedgerDay
 	now       func() time.Time

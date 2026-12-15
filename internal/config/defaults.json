@@ -15,13 +15,13 @@
     "context_window": 200000,
     "tiers": {
       "claude": [
-        {"model": "haiku", "min_score": 0, "label": "Haiku"},
-        {"model": "sonnet", "min_score": 40, "label": "Sonnet"},
-        {"model": "opus", "min_score": 70, "label": "Opus"}
+        {"model": "haiku", "min_score": 0, "label": "Haiku", "cost": 1},
+        {"model": "sonnet", "min_score": 40, "label": "Sonnet", "cost": 3},
+        {"model": "opus", "min_score": 70, "label": "Opus", "cost": 5}
       ],
       "codex": [
-        {"model": "gpt-5.6-luna", "min_score": 0, "label": "GPT-5.6 Luna"},
-        {"model": "gpt-6-luna", "min_score": 50, "label": "GPT-6 Luna"}
+        {"model": "gpt-5.6-luna", "min_score": 0, "label": "GPT-5.6 Luna", "cost": 1},
+        {"model": "gpt-6-luna", "min_score": 50, "label": "GPT-6 Luna", "cost": 2}
       ]
     }
   },

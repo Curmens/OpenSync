@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
+import { ProjectsService } from '../bindings/openrouting/desktop'
 import Sidebar from './Sidebar'
 import TopBar from './TopBar'
 import { Icon } from './Icon'
@@ -10,10 +11,11 @@ import RunPage from './pages/RunPage'
 import AccountsPage from './pages/AccountsPage'
 import RoutesPage from './pages/RoutesPage'
 import ChatPage from './pages/ChatPage'
+import SessionsPage from './pages/SessionsPage'
 
-export type Page = 'chat' | 'run' | 'usage' | 'history' | 'accounts' | 'routes'
+export type Page = 'chat' | 'run' | 'usage' | 'history' | 'accounts' | 'routes' | 'sessions'
 
-const titles: Record<Page, string> = { chat: 'Chat', run: 'Run brief', usage: 'Usage', history: 'History', accounts: 'Accounts', routes: 'Routes' }
+const titles: Record<Page, string> = { chat: 'Chat', run: 'Run brief', usage: 'Usage', history: 'History', accounts: 'Accounts', routes: 'Routes', sessions: 'Sessions' }
 
 export default function App() {
   const [page, setPage] = useState<Page>(() => {
@@ -59,6 +61,16 @@ export default function App() {
     setChatID(localStorage.getItem(`openroute.chat.${id}`) ?? '')
   }
 
+  async function openChat(root: string, chatID: string) {
+    const projects = await ProjectsService.List()
+    const project = projects?.find(project => project.Root === root)
+    if (!project) return false
+    selectProject(project.ID)
+    setChatID(chatID)
+    setPage('chat')
+    return true
+  }
+
   return (
     <div className="shell" data-collapsed={collapsed} data-panel={panel}
       style={{ '--panel-width': `${panelWidth}px` } as CSSProperties}>
@@ -76,6 +88,7 @@ export default function App() {
           {page === 'history' && <HistoryPage projectID={projectID} />}
           {page === 'accounts' && <AccountsPage projectID={projectID} />}
           {page === 'routes' && <RoutesPage projectID={projectID} />}
+          {page === 'sessions' && <SessionsPage onOpenChat={openChat} />}
         </div>
       </main>
       {panel && <RightPanel key={projectID} projectID={projectID} width={panelWidth} onWidth={setPanelWidth} onClose={() => setPanel(false)} />}

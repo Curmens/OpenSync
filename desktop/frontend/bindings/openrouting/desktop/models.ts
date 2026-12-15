@@ -174,6 +174,24 @@ export interface ProjectInfo {
     "Runs": number;
 }
 
+export interface PromptItem {
+    "Unix": number;
+    "Source": string;
+    "Account": string;
+    "Project": string;
+    "Session": string;
+    "ChatID": string;
+    "Text": string;
+}
+
+export interface PromptQuery {
+    "Text": string;
+    "Project": string;
+    "Account": string;
+    "Days": number;
+    "Limit": number;
+}
+
 export interface RouteKind {
     "Name": string;
     "Mode": string;
@@ -243,6 +261,18 @@ export interface RunSnapshot {
     "Preview": boolean;
     "Lines": RunLine[] | null;
     "Done": RunDone | null;
+}
+
+export interface SessionInfo {
+    "Session": string;
+    "Account": string;
+    "Tool": string;
+    "Model": string;
+    "Project": string;
+    "First": number;
+    "Last": number;
+    "Tokens": number;
+    "Records": number;
 }
 
 export interface SessionUsage {

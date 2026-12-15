@@ -95,6 +95,45 @@ func managerTierConfig(backend, model string) *ojson.Object {
 	return cfg
 }
 
+func TestManagerSetModel(t *testing.T) {
+	m, _ := testChatManager(t, "claude", managerTierConfig("claude", "base"))
+	c, err := m.New("/project", "account", "read", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Model = "previous"
+	if err := m.Store.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	var changes []*Chat
+	m.OnChange = func(c *Chat) { changes = append(changes, c) }
+	state, err := m.State(c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	locked := state.Tiers[1]
+	if locked.Unlocked || locked.Reason == "" {
+		t.Fatalf("expected a locked tier with a reason, got %+v", locked)
+	}
+	if err := m.SetModel(c.ID, locked.Tier.Model); err == nil || err.Error() != locked.Reason {
+		t.Fatalf("locked model error = %v, want %q", err, locked.Reason)
+	}
+	if err := m.SetModel(c.ID, "missing"); err == nil || err.Error() != `unknown model "missing"` {
+		t.Fatalf("unknown model error = %v", err)
+	}
+	saved, err := m.Store.Load(c.ID)
+	if err != nil || saved.Model != "previous" || len(changes) != 0 {
+		t.Fatalf("after rejected selections: saved = %+v, err = %v, changes = %v", saved, err, changes)
+	}
+	if err := m.SetModel(c.ID, "base"); err != nil {
+		t.Fatal(err)
+	}
+	saved, err = m.Store.Load(c.ID)
+	if err != nil || saved.Model != "base" || len(changes) != 1 || changes[0].Model != "base" {
+		t.Fatalf("after accepted selection: saved = %+v, err = %v, changes = %v", saved, err, changes)
+	}
+}
+
 func TestManagerNewDefaults(t *testing.T) {
 	m, _ := testChatManager(t, "claude", nil)
 	c, err := m.New("/project", "account", "read", 0)

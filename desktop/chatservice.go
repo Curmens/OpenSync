@@ -154,6 +154,16 @@ func (s *ChatService) List(root string) ([]ChatSummary, error) {
 
 func (s *ChatService) State(id string) (chat.ChatState, error) { return s.manager.State(id) }
 
+func (s *ChatService) SetModel(id, model string) error { return s.manager.SetModel(id, model) }
+
+func (s *ChatService) Suggest(id string) (chat.Suggestion, error) {
+	state, err := s.State(id)
+	if err != nil {
+		return chat.Suggestion{}, err
+	}
+	return chat.Suggest(state.Chat, state.Tiers), nil
+}
+
 func (s *ChatService) Send(id, prompt, model string) error { return s.manager.Send(id, prompt, model) }
 
 func (s *ChatService) Steer(id, text string) error { return s.manager.Steer(id, text) }
