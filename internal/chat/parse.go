@@ -203,6 +203,9 @@ func (codexParser) Parse(line string) []Event {
 	case "turn.failed":
 		return []Event{{Kind: KindError, Error: msg.Error.Message}}
 	case "error":
+		if strings.HasPrefix(strings.TrimSpace(msg.Message), "Reconnecting...") {
+			return nil
+		}
 		return []Event{{Kind: KindError, Error: msg.Message}}
 	}
 	return nil

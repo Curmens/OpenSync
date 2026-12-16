@@ -206,6 +206,51 @@ To build it yourself you need Go, Node.js and the
 [Wails 3](https://v3.wails.io) CLI; run `desktop/build.sh darwin`, `windows` or
 `linux` (Linux builds in Docker). The files go to `desktop/release/`.
 
+## API server
+
+`openroute serve` runs an OpenAI-compatible API on this computer, so scripts,
+apps and tools that accept an OpenAI base URL can use your signed-in Claude
+Code and Codex accounts with an API key. The desktop app doesn't need to be
+open.
+
+```sh
+openroute key create my-script   # prints the key once; save it
+openroute serve                  # http://127.0.0.1:8787/v1
+```
+
+```sh
+curl http://127.0.0.1:8787/v1/chat/completions \
+  -H "Authorization: Bearer $OPENROUTE_API_KEY" \
+  -d '{"model": "claude/sonnet", "messages": [{"role": "user", "content": "Hello"}]}'
+```
+
+```python
+from openai import OpenAI
+client = OpenAI(base_url="http://127.0.0.1:8787/v1", api_key="or-...")
+reply = client.chat.completions.create(model="codex-2", messages=[{"role": "user", "content": "Hello"}])
+```
+
+- **Endpoints:** `GET /v1/models` and `POST /v1/chat/completions`, with
+  `stream: true` (server-sent events, plus `stream_options.include_usage`).
+  Messages take text only; tools, images and other request options are
+  ignored or refused.
+- **Models:** an account name (`claude`, `codex-2`) uses that CLI's default
+  model; `account/model` (`claude/haiku`, `codex/gpt-6-luna`) picks one of the
+  models under `chat.tiers`. `openroute serve` prints the list at start. Only
+  Claude Code and Codex accounts are served.
+- **How it runs:** each request starts the account's CLI once, read-only, in
+  an empty folder (`~/.openrouting/api-workdir`, or `--dir`), with no memory
+  between requests: earlier messages in the request are sent along as a
+  transcript. Token counts come from the CLI. At most 4 requests run at once
+  (`--max-concurrent`); a client that disconnects stops its run.
+- **Access:** it listens on 127.0.0.1 only (port `--port` or `OPENROUTE_PORT`),
+  so only programs on this computer can reach it, and every request needs a
+  key. Keys are stored as SHA-256 hashes in `~/.openrouting/api-keys.json`;
+  `openroute key list` shows them with when each was last used, and
+  `openroute key revoke NAME` turns one off at once.
+
+Requests use your subscriptions' limits like any other use of the CLIs.
+
 ## Running a task
 
 A brief is plain text with four required fields:

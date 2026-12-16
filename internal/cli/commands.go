@@ -148,6 +148,8 @@ func (a *app) commands() []*cobra.Command {
 		simple("instructions", "print routing instructions for CLAUDE.md / AGENTS.md", cmdInstructions),
 		a.accountCommand(),
 		a.routeCommand(),
+		a.serveCommand(),
+		a.keyCommand(),
 		a.tuiCommand(),
 	}
 }
