@@ -60,6 +60,7 @@ export type {
     StepEdit,
     StepInfo,
     TestResult,
+    TurnChange,
     UsageQuery,
     UsageReport
 } from "./models.js";

@@ -585,3 +585,67 @@ func TestManagerRecover(t *testing.T) {
 		t.Fatalf("turns = %+v", got.Turns)
 	}
 }
+
+func TestManagerSnapshotsEditTurnsAndRecordsReviews(t *testing.T) {
+	m, finished := testChatManager(t, "claude", nil)
+	var calls []string
+	var mu sync.Mutex
+	m.Snapshot = func(dir string) string {
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, dir)
+		return []string{"tree-before", "tree-after"}[len(calls)-1]
+	}
+	release := make(chan struct{})
+	r := newFakeManagerRunner([]Event{{Kind: KindTool, Tool: "Edit: /project/a.go"}}, false)
+	m.Start = func(Spec, string) (Runner, error) {
+		go func() { <-release; r.Stop() }()
+		return r, nil
+	}
+	c, err := m.New("/project", "account", "edit", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Send(c.ID, "change a.go", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetReview(c.ID, 0, "a.go", "accepted"); err == nil || !strings.Contains(err.Error(), "wait") {
+		t.Fatalf("SetReview during a turn = %v, want a wait error", err)
+	}
+	close(release)
+	s := waitManagerTurn(t, m, finished)
+	turn := s.Chat.Turns[0]
+	if turn.Before != "tree-before" || turn.After != "tree-after" || !slices.Equal(calls, []string{"/project", "/project"}) {
+		t.Fatalf("turn snapshots = %q, %q; calls %v", turn.Before, turn.After, calls)
+	}
+
+	if err := m.SetReview(c.ID, 0, "a.go", "rejected"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetReview(c.ID, 0, "a.go", "maybe"); err == nil {
+		t.Fatal("unknown decision accepted")
+	}
+	if err := m.SetReview(c.ID, 3, "a.go", "accepted"); err == nil {
+		t.Fatal("missing turn accepted")
+	}
+	s, err = m.State(c.ID)
+	if err != nil || s.Chat.Turns[0].Reviews["a.go"] != "rejected" {
+		t.Fatalf("reviews = %v, %v", s.Chat.Turns[0].Reviews, err)
+	}
+}
+
+func TestManagerDoesNotSnapshotReadOnlyChats(t *testing.T) {
+	m, finished := testChatManager(t, "claude", nil)
+	m.Snapshot = func(string) string { t.Error("read-only chat took a snapshot"); return "x" }
+	m.Start = func(Spec, string) (Runner, error) { return newFakeManagerRunner(nil, true), nil }
+	c, err := m.New("/project", "account", "read", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Send(c.ID, "look", ""); err != nil {
+		t.Fatal(err)
+	}
+	if turn := waitManagerTurn(t, m, finished).Chat.Turns[0]; turn.Before != "" || turn.After != "" {
+		t.Fatalf("read-only turn has snapshots %q %q", turn.Before, turn.After)
+	}
+}

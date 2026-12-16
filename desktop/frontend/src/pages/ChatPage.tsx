@@ -7,11 +7,12 @@ import type { ChatAccount } from '../../bindings/openrouting/desktop/models'
 import type { ChatState } from '../../bindings/openrouting/internal/chat/models'
 import { applyEvent, budgetTone, chatTitle, compact, pickModel, signInCommand } from '../chat'
 import ChatTurn from '../ChatTurn'
-import Composer from '../Composer'
+import Composer, { ContextMeter } from '../Composer'
 import { errorText } from '../format'
 import { Icon } from '../Icon'
 import ModelPicker from '../ModelPicker'
 import { useProjectRoot } from '../project'
+import { elapsed, withAttachments } from '../tools'
 
 type ChatSelection = { chatID: string; onChat: (id: string) => void; onAccounts: () => void }
 const signInCommandError = "Sign-in doesn't work inside a chat. Sign in on the Accounts page."
@@ -80,7 +81,7 @@ function ProjectChat({ root, chatID, onChat, onAccounts }: ChatSelection & { roo
   }
 
   if (!chatID) return <NewChat root={root} create={create} error={error} reportError={setError} onAccounts={onAccounts} />
-  if (state?.Chat) return <Conversation key={state.Chat.id} state={state} error={error} reportError={setError}
+  if (state?.Chat) return <Conversation key={state.Chat.id} root={root} state={state} error={error} reportError={setError}
     deleteChat={deleteChat} onAccounts={onAccounts} />
   return <div className="page">{error ? <ChatError error={error} /> : <div className="card">Loading chat…</div>}</div>
 }
@@ -106,6 +107,7 @@ function NewChat({ root, create, error, reportError, onAccounts }: {
   const [budget, setBudget] = useState('300000')
   const [busy, setBusy] = useState(false)
   const [draft, setDraft] = useState('')
+  const [attachments, setAttachments] = useState<string[]>([])
   const folder = root.split(/[\\/]/).filter(Boolean).pop() ?? root
   const validBudget = Number.isSafeInteger(Number(budget)) && Number(budget) > 0
 
@@ -132,7 +134,7 @@ function NewChat({ root, create, error, reportError, onAccounts }: {
     if (signInCommand(text)) return reportError(signInCommandError)
     if (!account || busy || !validBudget || !text) return
     setBusy(true)
-    try { await create(account, mode, Number(budget), text) } finally { setBusy(false) }
+    try { await create(account, mode, Number(budget), withAttachments(text, attachments)) } finally { setBusy(false) }
   }
 
   return <section className="chat-start">
@@ -143,6 +145,7 @@ function NewChat({ root, create, error, reportError, onAccounts }: {
     <div>
       <ChatError error={error} onAccounts={onAccounts} />
       {accounts?.length ? <Composer value={draft} onChange={setDraft} onSubmit={() => void submit()}
+        root={root} attachments={attachments} onAttachments={setAttachments}
         disabled={!account || busy || !validBudget} placeholder="Describe what you want to work on…"
         chips={<>
           <select className="composer-chip" aria-label="Account" value={account} disabled={busy}
@@ -168,7 +171,8 @@ function NewChat({ root, create, error, reportError, onAccounts }: {
   </section>
 }
 
-function Conversation({ state, error, reportError, deleteChat, onAccounts }: {
+function Conversation({ root, state, error, reportError, deleteChat, onAccounts }: {
+  root: string
   state: ChatState
   error: string
   reportError: (error: string) => void
@@ -177,6 +181,7 @@ function Conversation({ state, error, reportError, deleteChat, onAccounts }: {
 }) {
   const [selectedModel, setSelectedModel] = useState('')
   const [draft, setDraft] = useState('')
+  const [attachments, setAttachments] = useState<string[]>([])
   const [budget, setBudget] = useState('')
   const [sending, setSending] = useState(false)
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
@@ -220,14 +225,24 @@ function Conversation({ state, error, reportError, deleteChat, onAccounts }: {
     if (signInCommand(text)) return reportError(signInCommandError)
     if (!text || over || sending) return
     setSending(true)
+    const prompt = withAttachments(text, attachments)
     try {
       await act(async () => {
-        if (Running) await ChatService.Steer(id, text)
-        else await ChatService.Send(id, text, model)
+        if (Running) await ChatService.Steer(id, prompt)
+        else await ChatService.Send(id, prompt, model)
         setDraft(current => current === draft ? '' : current)
+        setAttachments([])
       })
     } finally { setSending(false) }
   }
+
+  async function retry(prompt: string) {
+    if (Running || over || sending) return
+    setSending(true)
+    try { await act(() => ChatService.Send(id, prompt, model)) } finally { setSending(false) }
+  }
+
+  const lastTurn = turns?.[turns.length - 1]
 
   return <section className="chat-open">
     <ModelPicker state={state} value={model} onChange={setSelectedModel} disabled={Running || sending}
@@ -235,16 +250,20 @@ function Conversation({ state, error, reportError, deleteChat, onAccounts }: {
     {titleSlot && createPortal(<div className="chat-top-title">
       {chatTitle(chat)} <span>· {chat.account} · {chat.mode === 'edit' ? 'Can edit files' : 'Read only'}</span>
     </div>, titleSlot)}
-    {rightSlot && createPortal(<button type="button" className="chat-quiet" aria-label="Delete chat"
-      onClick={() => void act(() => deleteChat(id))}><Icon name="x" size={14} />Delete</button>, rightSlot)}
+    {rightSlot && createPortal(<>
+      {Running && lastTurn && <RunningPill started={lastTurn.started} />}
+      <button type="button" className="chat-quiet" aria-label="Delete chat"
+        onClick={() => void act(() => deleteChat(id))}><Icon name="x" size={14} />Delete</button>
+    </>, rightSlot)}
 
     <div className="chat-scroll" ref={messages} onScroll={event => {
       const pane = event.currentTarget
       follow.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight <= 24
     }}>
       <div className="chat-turns" ref={content}>
-        {turns?.map((turn, index) => <ChatTurn key={index} turn={turn}
-          running={Running && index === turns.length - 1} onAccounts={onAccounts} />)}
+        {turns?.map((turn, index) => <ChatTurn key={index} turn={turn} chatID={id} index={index} root={root}
+          running={Running && index === turns.length - 1} last={index === turns.length - 1}
+          onRetry={over || sending ? undefined : prompt => void retry(prompt)} onAccounts={onAccounts} />)}
       </div>
     </div>
 
@@ -253,10 +272,14 @@ function Conversation({ state, error, reportError, deleteChat, onAccounts }: {
       <Composer value={draft} onChange={setDraft} onSubmit={() => void submit()} running={Running} disabled={over || sending}
         onStop={() => void act(() => ChatService.Stop(id))}
         placeholder={Running ? 'Steer the running turn…' : 'Reply… (Enter to send)'}
-        chips={<span className="composer-chip" title="Token budget">
-          <span className={`chat-budget-dot chat-${budgetTone(BudgetState)}`} aria-hidden="true" />
-          {compact(Used)} / {compact(chat.budget)}
-        </span>}
+        root={root} attachments={attachments} onAttachments={setAttachments}
+        chips={<>
+          <span className="composer-chip" title="Token budget">
+            <span className={`chat-budget-dot chat-${budgetTone(BudgetState)}`} aria-hidden="true" />
+            {compact(Used)} / {compact(chat.budget)}
+          </span>
+          {state.Score.Fill > 0 && <ContextMeter fill={state.Score.Fill} />}
+        </>}
         inputReplacement={over ? <form className="chat-raise-budget" onSubmit={event => {
           event.preventDefault()
           void act(() => ChatService.SetBudget(id, Number(budget)))
@@ -267,4 +290,17 @@ function Conversation({ state, error, reportError, deleteChat, onAccounts }: {
         </form> : undefined} />
     </div>
   </section>
+}
+
+function RunningPill({ started }: { started: string }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const since = Date.parse(started)
+  return <span className="chat-running-pill" role="status">
+    <span className="status-dot" data-live="true" aria-hidden="true" />
+    Running{Number.isFinite(since) && since > 0 && ` · ${elapsed(now - since)}`}
+  </span>
 }

@@ -4,6 +4,7 @@ import (
 	"embed"
 	"log"
 	"os"
+	"runtime"
 
 	"openrouting/internal/cli"
 
@@ -40,8 +41,19 @@ func main() {
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
 	})
+	// macOS draws its vibrancy through the Mac backdrop below (the webview is
+	// transparent only in builds with -tags private_mac_apis). Windows 11 gets
+	// Mica; Linux keeps a solid window, which the frontend also assumes.
+	background := application.BackgroundTypeSolid
+	if runtime.GOOS == "windows" {
+		background = application.BackgroundTypeTranslucent
+	}
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:     "openroute",
+		Title:          "openroute",
+		BackgroundType: background,
+		Windows: application.WindowsWindow{
+			BackdropType: application.Mica,
+		},
 		Width:     1240,
 		Height:    800,
 		MinWidth:  900,

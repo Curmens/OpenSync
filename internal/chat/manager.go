@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -33,6 +34,10 @@ type Manager struct {
 	Start    func(Spec, string) (Runner, error)
 	OnEvent  func(chatID string, e Event)
 	OnChange func(c *Chat)
+	// Snapshot records the project's files and returns an id for them, or ""
+	// when it cannot (for example outside a git repository). Chats that can
+	// edit files take one before and after each turn.
+	Snapshot func(dir string) string
 
 	mu   sync.Mutex
 	live map[string]*liveTurn
@@ -121,6 +126,7 @@ func snapshotChat(c *Chat) *Chat {
 		turn := &snapshot.Turns[i]
 		turn.Tools = slices.Clone(turn.Tools)
 		turn.Steers = slices.Clone(turn.Steers)
+		turn.Reviews = maps.Clone(turn.Reviews)
 	}
 	return &snapshot
 }
@@ -194,7 +200,11 @@ func (m *Manager) send(id, prompt, model string, summarize bool) error {
 	if c.Seed != "" && len(c.Turns) == 0 {
 		runnerPrompt = "Summary of an earlier chat, for context:\n" + c.Seed + "\n\n" + prompt
 	}
-	c.Turns = append(c.Turns, Turn{Prompt: prompt, Model: model, Started: time.Now().UTC()})
+	var before string
+	if c.Mode == "edit" && m.Snapshot != nil {
+		before = m.Snapshot(c.Project)
+	}
+	c.Turns = append(c.Turns, Turn{Prompt: prompt, Model: model, Started: time.Now().UTC(), Before: before})
 	c.Model = model
 	if err := m.Store.Save(c); err != nil {
 		return err
@@ -268,11 +278,16 @@ func (m *Manager) fold(live *liveTurn) {
 			m.OnChange(snapshot)
 		}
 	}
+	var after string
+	if turn.Before != "" && m.Snapshot != nil {
+		after = m.Snapshot(c.Project)
+	}
 	m.mu.Lock()
 	if m.live[c.ID] != live {
 		m.mu.Unlock()
 		return // Delete removed the chat while the runner was winding down.
 	}
+	turn.After = after
 	if c.Backend == "codex" && target.Home != "" {
 		if window, _ := CodexSessionInfo(target.Home, c.SessionID); window > 0 {
 			c.ContextWindow = window
@@ -437,6 +452,36 @@ func (m *Manager) Stop(id string) error {
 }
 
 func (m *Manager) List() ([]*Chat, error) { return m.Store.List() }
+
+// SetReview records the user's decision on one file a turn changed. Undoing a
+// change on disk is the caller's job; this only remembers the decision.
+func (m *Manager) SetReview(id string, turn int, path, decision string) error {
+	if decision != "accepted" && decision != "rejected" {
+		return fmt.Errorf("unknown review decision %q", decision)
+	}
+	m.mu.Lock()
+	if m.live[id] != nil {
+		m.mu.Unlock()
+		return errors.New("wait until the turn finishes")
+	}
+	c, err := m.Store.Load(id)
+	if err == nil && (turn < 0 || turn >= len(c.Turns)) {
+		err = errors.New("no such turn")
+	}
+	if err == nil {
+		t := &c.Turns[turn]
+		if t.Reviews == nil {
+			t.Reviews = map[string]string{}
+		}
+		t.Reviews[path] = decision
+		err = m.Store.Save(c)
+	}
+	m.mu.Unlock()
+	if err == nil && m.OnChange != nil {
+		m.OnChange(snapshotChat(c))
+	}
+	return err
+}
 
 func (m *Manager) Delete(id string) error {
 	m.mu.Lock()

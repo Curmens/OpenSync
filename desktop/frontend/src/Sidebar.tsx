@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Events } from '@wailsio/runtime'
 import * as $events from '../bindings/events'
 import { ChatService, ProjectsService } from '../bindings/openrouting/desktop'
 import type { ChatSummary, ProjectInfo } from '../bindings/openrouting/desktop/models'
 import type { Page } from './App'
 import { chatTitle } from './chat'
-import { errorText, timeAgo } from './format'
+import { errorText, recentGroup, timeAgo } from './format'
 import { Icon } from './Icon'
 import UsageWidget from './UsageWidget'
+import { projectColor } from './platform'
 
 type SidebarProps = {
   page: Page
@@ -68,16 +69,13 @@ export default function Sidebar({ page, onPage, projectID, onProject, chatID, on
 
   return <aside className="sidebar">
     <header className="sidebar-header">
-      <strong>openroute</strong>
-      <button type="button" className="shell-icon-button" aria-label="Hide sidebar" onClick={onCollapse}>
+      <button type="button" className="shell-icon-button" aria-label="Hide sidebar" title="Hide sidebar" onClick={onCollapse}>
         <Icon name="sidebar" />
       </button>
     </header>
-    <button type="button" className="sidebar-row sidebar-new" onClick={() => selectChat('')}>
-      <Icon name="plus" /> New chat
-    </button>
-    <div className="sidebar-row sidebar-field">
-      <Icon name="folder" />
+    <div className="sidebar-row sidebar-field sidebar-project" title={project?.Root}>
+      {project ? <span className="project-dot" style={{ background: projectColor(project.Name) }} aria-hidden="true">
+        {project.Name.slice(0, 1)}</span> : <Icon name="folder" />}
       <select aria-label="Project" value={project?.ID ?? ''} disabled={busy} onChange={event => {
         const id = event.target.value
         if (id === addProject) void openFolder()
@@ -89,24 +87,25 @@ export default function Sidebar({ page, onPage, projectID, onProject, chatID, on
       </select>
       <Icon name="chevronDown" size={12} />
     </div>
+    <nav className="sidebar-pages" aria-label="Workspace">
+      {(Object.keys(workspace) as (keyof typeof workspace)[]).map(name => (
+        <button key={name} type="button" className="sidebar-page" aria-label={workspace[name]} title={workspace[name]}
+          aria-current={page === name ? 'page' : undefined} onClick={() => onPage(name)}><Icon name={name} /></button>
+      ))}
+    </nav>
     {error && <p className="sidebar-muted" role="status">{error}</p>}
-    <label className="sidebar-row sidebar-field">
+    <button type="button" className="sidebar-row sidebar-new" onClick={() => selectChat('')}>
+      <Icon name="plus" /> New chat
+    </button>
+    <label className="sidebar-row sidebar-field sidebar-search">
       <Icon name="search" />
       <input type="search" aria-label="Search chats" placeholder="Search chats…" value={search}
         onChange={event => setSearch(event.target.value)} />
     </label>
-    <h2 className="sidebar-label" id="sidebar-recents">Recents</h2>
-    <nav className="sidebar-recents" aria-labelledby="sidebar-recents">
+    <nav className="sidebar-recents" aria-label="Recent chats">
       {project ? <RecentChats key={project.ID} root={project.Root} search={search}
         chatID={page === 'chat' ? chatID : ''} onChat={selectChat} /> :
         !busy && <p className="sidebar-muted">Pick a project to see its chats.</p>}
-    </nav>
-    <h2 className="sidebar-label" id="sidebar-workspace">Workspace</h2>
-    <nav className="sidebar-nav" aria-labelledby="sidebar-workspace">
-      {(Object.keys(workspace) as (keyof typeof workspace)[]).map(name => (
-        <button key={name} type="button" className="sidebar-row" aria-current={page === name ? 'page' : undefined}
-          onClick={() => onPage(name)}><Icon name={name} /> {workspace[name]}</button>
-      ))}
     </nav>
     <div className="sidebar-footer">
       <UsageWidget chatID={page === 'chat' ? chatID : ''} onPage={onPage} />
@@ -145,20 +144,27 @@ function RecentChats({ root, search, chatID, onChat }: {
   }, [root])
 
   const query = search.trim().toLowerCase()
+  const now = new Date()
+  let lastGroup = ''
   return <>
     {error && <p className="sidebar-muted" role="status">{error}</p>}
     {chats.map(chat => {
       const title = chatTitle({ title: chat.Title })
       if (!title.toLowerCase().includes(query)) return null
       const updated = timeAgo(chat.Updated)
-      return <button key={chat.ID} type="button" className="sidebar-row sidebar-chat"
-        aria-current={chatID === chat.ID ? 'true' : undefined} onClick={() => onChat(chat.ID)}>
-        <span className="sidebar-chat-copy">
-          <span className="sidebar-chat-title" title={title}>{title}</span>
-          <span className="sidebar-muted">Score {chat.Score}{updated && ` · ${updated}`}</span>
-        </span>
-        {chat.Running && <span className="sidebar-running" role="img" aria-label="Running" />}
-      </button>
+      const group = recentGroup(chat.Updated, now)
+      const heading = group !== lastGroup
+      lastGroup = group
+      return <Fragment key={chat.ID}>
+        {heading && <h2 className="sidebar-label">{group}</h2>}
+        <button type="button" className="sidebar-row sidebar-chat"
+          title={`${title}\nScore ${chat.Score}${updated ? ` · ${updated}` : ''}`}
+          aria-current={chatID === chat.ID ? 'true' : undefined} onClick={() => onChat(chat.ID)}>
+          <span className="sidebar-chat-title">{title}</span>
+          {chat.Running ? <span className="sidebar-running" role="img" aria-label="Running" />
+            : <span className="sidebar-chat-meta num" aria-label={`Score ${chat.Score}`}>{chat.Score}</span>}
+        </button>
+      </Fragment>
     })}
   </>
 }

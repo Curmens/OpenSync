@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"time"
 
@@ -57,6 +58,10 @@ func NewChatService() *ChatService {
 			return chat.SettingsFrom(cfg)
 		},
 		Resolve: resolveChatTarget,
+		Snapshot: func(dir string) string {
+			tree, _ := takeSnapshot(dir) // Without a snapshot the turn just has no review.
+			return tree
+		},
 		OnEvent: func(id string, e chat.Event) {
 			s.emit("chat:event", ChatEvent{ID: id, Event: e})
 		},
@@ -161,4 +166,64 @@ func (s *ChatService) ServiceShutdown() error {
 		_ = s.manager.Stop(id) // A turn may already have finished.
 	}
 	return nil
+}
+
+// reviewTurn finds a finished turn that has snapshots to review.
+func (s *ChatService) reviewTurn(id string, turn int) (chat.ChatState, *chat.Turn, error) {
+	state, err := s.manager.State(id)
+	if err != nil {
+		return state, nil, err
+	}
+	if state.Chat == nil || turn < 0 || turn >= len(state.Chat.Turns) {
+		return state, nil, errors.New("no such turn")
+	}
+	t := &state.Chat.Turns[turn]
+	if t.Before == "" || t.After == "" {
+		return state, nil, errors.New("this turn has no snapshot to review")
+	}
+	return state, t, nil
+}
+
+// TurnChanges lists the files one turn changed, with the user's decision on each.
+func (s *ChatService) TurnChanges(id string, turn int) ([]TurnChange, error) {
+	state, t, err := s.reviewTurn(id, turn)
+	if err != nil {
+		return nil, err
+	}
+	changes, err := turnChanges(state.Chat.Project, t.Before, t.After)
+	for i := range changes {
+		changes[i].Review = t.Reviews[changes[i].Path]
+	}
+	return changes, err
+}
+
+// TurnDiff is the change one turn made to one file.
+func (s *ChatService) TurnDiff(id string, turn int, path string) (FileDiff, error) {
+	state, t, err := s.reviewTurn(id, turn)
+	if err != nil {
+		return FileDiff{Lines: []DiffLine{}}, err
+	}
+	return turnDiff(state.Chat.Project, t.Before, t.After, path)
+}
+
+// Review accepts a turn's change to a file, which keeps it, or rejects it,
+// which restores the file as it was before the turn.
+func (s *ChatService) Review(id string, turn int, path string, accept bool) error {
+	state, t, err := s.reviewTurn(id, turn)
+	if err != nil {
+		return err
+	}
+	if state.Running {
+		return errors.New("wait until the turn finishes")
+	}
+	if t.Reviews[path] != "" {
+		return fmt.Errorf("already %s", t.Reviews[path])
+	}
+	if accept {
+		return s.manager.SetReview(id, turn, path, "accepted")
+	}
+	if err := rejectFile(state.Chat.Project, t.Before, t.After, path); err != nil {
+		return err
+	}
+	return s.manager.SetReview(id, turn, path, "rejected")
 }

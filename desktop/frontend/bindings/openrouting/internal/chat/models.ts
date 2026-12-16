@@ -75,6 +75,18 @@ export interface Turn {
     "error": string;
     "started": string;
     "ended": string;
+
+    /**
+     * Before and After name snapshots of the project (git trees) taken around
+     * a turn of a chat that can edit files, so its changes can be reviewed.
+     */
+    "before"?: string;
+    "after"?: string;
+
+    /**
+     * Reviews maps a changed path to "accepted" or "rejected".
+     */
+    "reviews"?: { [_ in string]?: string } | null;
 }
 
 export interface Usage {

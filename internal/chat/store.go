@@ -27,6 +27,12 @@ type Turn struct {
 	Error         string             `json:"error"`
 	Started       time.Time          `json:"started"`
 	Ended         time.Time          `json:"ended"`
+	// Before and After name snapshots of the project (git trees) taken around
+	// a turn of a chat that can edit files, so its changes can be reviewed.
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
+	// Reviews maps a changed path to "accepted" or "rejected".
+	Reviews map[string]string `json:"reviews,omitempty"`
 }
 
 type Chat struct {

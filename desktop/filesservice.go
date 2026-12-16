@@ -342,6 +342,11 @@ func parseUnifiedDiff(text string) (lines []DiffLine, binary bool) {
 }
 
 func filesGit(root, stdin string, args ...string) (string, error) {
+	return filesGitEnv(root, stdin, nil, args...)
+}
+
+// filesGitEnv is filesGit with extra environment, such as GIT_INDEX_FILE.
+func filesGitEnv(root, stdin string, env []string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", root, "--no-pager", "-c", "core.fsmonitor=false", "-c", "submodule.recurse=false"}, args...)...)
@@ -354,6 +359,7 @@ func filesGit(root, stdin string, args ...string) (string, error) {
 	if args[0] == "diff" {
 		cmd.Env = append(cmd.Env, "GIT_LITERAL_PATHSPECS=1")
 	}
+	cmd.Env = append(cmd.Env, env...)
 	cmd.Stdin = strings.NewReader(stdin)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
@@ -374,4 +380,113 @@ func filesGitExit(err error, code int) bool {
 
 func filesGitNotRepo(err error) bool {
 	return filesGitExit(err, 128) && strings.Contains(err.Error(), "not a git repository")
+}
+
+const fileSearchScanLimit = 50000
+
+// Search lists project files whose path contains every word of query, for
+// attaching files to a chat prompt. In a git repository it lists tracked and
+// untracked files that are not ignored; elsewhere it walks the folder and
+// skips hidden folders and node_modules. Matches on the file name rank first.
+func (*FilesService) Search(root, query string, limit int) ([]string, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	root, err := resolveInRoot(root, ".")
+	if err != nil {
+		return nil, err
+	}
+	paths, err := projectFiles(root)
+	if err != nil {
+		return nil, err
+	}
+	return rankPaths(paths, query, limit), nil
+}
+
+func projectFiles(root string) ([]string, error) {
+	out, err := filesGit(root, "", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	if err == nil {
+		var paths []string
+		for path := range strings.SplitSeq(strings.TrimSuffix(out, "\x00"), "\x00") {
+			if path != "" && len(paths) < fileSearchScanLimit {
+				paths = append(paths, path)
+			}
+		}
+		return paths, nil
+	}
+	if !filesGitNotRepo(err) {
+		return nil, err
+	}
+	var paths []string
+	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return nil // Skip what cannot be read; the rest is still useful.
+		}
+		name := entry.Name()
+		if entry.IsDir() {
+			if path != root && (strings.HasPrefix(name, ".") || name == "node_modules") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !entry.Type().IsRegular() {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return nil
+		}
+		paths = append(paths, filepath.ToSlash(rel))
+		if len(paths) >= fileSearchScanLimit {
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return paths, err
+}
+
+func rankPaths(paths []string, query string, limit int) []string {
+	words := strings.Fields(strings.ToLower(query))
+	type match struct {
+		path string
+		rank int
+	}
+	var matches []match
+	for _, path := range paths {
+		lower := strings.ToLower(path)
+		ok := true
+		for _, word := range words {
+			if !strings.Contains(lower, word) {
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			continue
+		}
+		rank := 2
+		if len(words) > 0 {
+			base := lower[strings.LastIndexByte(lower, '/')+1:]
+			if strings.HasPrefix(base, words[0]) {
+				rank = 0
+			} else if strings.Contains(base, words[0]) {
+				rank = 1
+			}
+		}
+		matches = append(matches, match{path, rank})
+	}
+	sort.SliceStable(matches, func(i, j int) bool {
+		if matches[i].rank != matches[j].rank {
+			return matches[i].rank < matches[j].rank
+		}
+		if len(matches[i].path) != len(matches[j].path) {
+			return len(matches[i].path) < len(matches[j].path)
+		}
+		return matches[i].path < matches[j].path
+	})
+	result := make([]string, 0, min(limit, len(matches)))
+	for _, m := range matches[:min(limit, len(matches))] {
+		result = append(result, m.path)
+	}
+	return result
 }
