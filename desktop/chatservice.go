@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"path/filepath"
 	"time"
 
@@ -11,7 +10,6 @@ import (
 	"openrouting/internal/confidence"
 	"openrouting/internal/config"
 	"openrouting/internal/ojson"
-	"openrouting/internal/runner"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -74,32 +72,12 @@ func NewChatService() *ChatService {
 	return s
 }
 
-func supportsChat(cli *accounts.CLI) bool {
-	return cli != nil && (cli.Name == "claude" || cli.Name == "codex")
-}
-
 func resolveChatTarget(project, account string) (chat.Target, error) {
 	cfg, err := loadRunConfig(project)
 	if err != nil {
 		return chat.Target{}, err
 	}
-	a, ok := accounts.Find(accounts.List(cfg), account)
-	if !ok {
-		return chat.Target{}, fmt.Errorf("unknown chat account %q", account)
-	}
-	if !supportsChat(a.CLI) {
-		return chat.Target{}, errors.New("chats support Claude Code and Codex accounts only")
-	}
-	home := a.Dir
-	if home == "" {
-		home = a.CLI.DefaultDir
-	}
-	target := chat.Target{CLI: a.CLI.Name, Bin: a.CLI.Exe, Home: runner.ExpandHome(home)}
-	env := cfg.Obj("backends").Obj(a.Name).Obj("env")
-	for _, key := range env.Keys() {
-		target.Env = append(target.Env, key+"="+runner.ExpandHome(ojson.Str(env.Val(key))))
-	}
-	return target, nil
+	return chat.ResolveTarget(cfg, account)
 }
 
 func (s *ChatService) Accounts(root string) ([]ChatAccount, error) {
@@ -110,7 +88,7 @@ func (s *ChatService) Accounts(root string) ([]ChatAccount, error) {
 	settings := chat.SettingsFrom(cfg)
 	result := []ChatAccount{}
 	for _, a := range accounts.List(cfg) {
-		if supportsChat(a.CLI) {
+		if chat.SupportsChat(a.CLI) {
 			result = append(result, ChatAccount{
 				Name: a.Name, CLI: a.CLI.Name, Location: a.Location(), Tiers: settings.Tiers[a.CLI.Name],
 			})
