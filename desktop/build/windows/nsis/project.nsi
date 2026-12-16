@@ -22,7 +22,7 @@ Unicode true
 ## !define INFO_PROJECTNAME    "my-project" # Default "openroute"
 ## !define INFO_COMPANYNAME    "My Company" # Default "Curmens"
 ## !define INFO_PRODUCTNAME    "My Product Name" # Default "openroute"
-## !define INFO_PRODUCTVERSION "1.0.0"     # Default "0.7.0"
+## !define INFO_PRODUCTVERSION "1.0.0"     # Default "0.8.0"
 ## !define INFO_COPYRIGHT      "(c) Now, My Company" # Default "© 2026 Curmens"
 ###
 ## !define PRODUCT_EXECUTABLE  "Application.exe"      # Default "${INFO_PROJECTNAME}.exe"
