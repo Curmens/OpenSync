@@ -23,7 +23,7 @@ import (
 )
 
 func (a *app) preflightCommand() *cobra.Command {
-	var asJSON bool
+	var asJSON, withClassifier bool
 	cmd := &cobra.Command{
 		Use:   "preflight KIND [BRIEF]",
 		Short: "size a brief before running it: complexity, risk, model tier and checks",
@@ -45,10 +45,14 @@ func (a *app) preflightCommand() *cobra.Command {
 			if len(args) == 2 {
 				briefArg, given = args[1], true
 			}
-			return a.do(func() (int, error) { return cmdPreflight(a.cwd(), args[0], briefArg, given, asJSON) })
+			return a.do(func() (int, error) {
+				return cmdPreflight(a.cwd(), args[0], briefArg, given, asJSON, withClassifier)
+			})
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the result as JSON")
+	cmd.Flags().BoolVar(&withClassifier, "classify", false,
+		"also ask routing.classifier's model (a model call) when the confidence is below its max_confidence")
 	return cmd
 }
 
@@ -127,7 +131,7 @@ func preflightWith(project *projects.Project, cfg *ojson.Object, cwd, kind, text
 		Runs: ledger.Load([]string{project.RunsPath()}), Similar: sem.similar(text, kind, skip)})
 }
 
-func cmdPreflight(cwd, kind, briefArg string, given, asJSON bool) (int, error) {
+func cmdPreflight(cwd, kind, briefArg string, given, asJSON, withClassifier bool) (int, error) {
 	if abs, err := filepath.Abs(cwd); err == nil {
 		cwd = abs
 	}
@@ -149,12 +153,30 @@ func cmdPreflight(cwd, kind, briefArg string, given, asJSON bool) (int, error) {
 		return 1, err
 	}
 	r := preflightFor(project, cfg, cwd, kind, text)
+	var cls *classifierResult
+	if withClassifier && classifierOn(cfg, &r) {
+		cls = runClassifier(cfg, kind, text, cwd, &r)
+	}
 	if asJSON {
-		b, _ := json.MarshalIndent(r, "", "  ")
+		view := struct {
+			preflight.Result
+			Classifier any `json:"classifier"`
+		}{Result: r}
+		if cls != nil {
+			var m map[string]any
+			json.Unmarshal([]byte(ojson.Marshal(cls.json())), &m)
+			view.Classifier = m
+		}
+		b, _ := json.MarshalIndent(view, "", "  ")
 		out("%s", b)
 		return 0, nil
 	}
 	printPreflight(r)
+	if cls != nil {
+		out("%s -> %s tier", classifierReason(cls, r.Tier), cls.tier)
+	} else if withClassifier {
+		out("classifier not asked: it is off (routing.classifier.enabled) or the confidence is high enough")
+	}
 	return 0, nil
 }
 

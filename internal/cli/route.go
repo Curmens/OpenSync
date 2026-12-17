@@ -13,6 +13,7 @@ type routeDecision struct {
 	pf     *preflight.Result
 	tier   string // the tier used, after routing.max_tier
 	why    []string
+	cls    *classifierResult
 }
 
 // preflightOn says whether dynamic routing applies to this run: never with
@@ -55,7 +56,14 @@ func decideRoute(a runArgs, project *projects.Project, cfg *ojson.Object, cwd, t
 	pf := preflightFor(project, cfg, cwd, a.kind, text)
 	d.pf = &pf
 	d.tier = pf.Tier
-	if capped, ok := capTier(cfg, pf.Tier); ok {
+	if classifierOn(cfg, &pf) {
+		d.cls = runClassifier(cfg, a.kind, text, cwd, &pf)
+		msg := classifierReason(d.cls, pf.Tier)
+		errf("%s", msg)
+		d.why = append(d.why, msg)
+		d.tier = d.cls.tier
+	}
+	if capped, ok := capTier(cfg, d.tier); ok {
 		d.why = append(d.why, "tier capped at "+capped+" by routing.max_tier")
 		d.tier = capped
 	}
@@ -79,6 +87,12 @@ func (d routeDecision) entry(a runArgs) *ojson.Object {
 		return o
 	}
 	o.Set("selected_by", "preflight")
+	if d.cls != nil {
+		if d.cls.outcome == "applied" || d.cls.outcome == "uncertain" {
+			o.Set("selected_by", "classifier")
+		}
+		o.Set("classifier", d.cls.json())
+	}
 	o.Set("complexity", d.pf.Complexity)
 	o.Set("risk", d.pf.Risk)
 	o.Set("tier", d.tier)

@@ -377,6 +377,43 @@ func validateRouting(cfg *ojson.Object) error {
 			}
 		}
 	}
+	if craw, has := r.Get("classifier"); has {
+		c, ok := craw.(*ojson.Object)
+		if !ok {
+			return &Error{"routing.classifier must be an object"}
+		}
+		if v, has := c.Get("enabled"); has {
+			if _, isBool := v.(bool); !isBool {
+				return &Error{"routing.classifier.enabled must be true or false"}
+			}
+		}
+		if v, has := c.Get("backend"); has {
+			s, isStr := v.(string)
+			if !isStr {
+				return &Error{"routing.classifier.backend must be a backend name, or \"\" for the kind's first route step"}
+			}
+			if s != "" && !cfg.Obj("backends").Has(s) {
+				return &Error{fmt.Sprintf("routing.classifier.backend: unknown backend '%s'", s)}
+			}
+		}
+		if v, has := c.Get("model"); has && v != nil {
+			if s, isStr := v.(string); !isStr || s == "" {
+				return &Error{"routing.classifier.model must be a model name or null"}
+			}
+		}
+		if v, has := c.Get("max_confidence"); has {
+			f, ok := ojson.Float(v)
+			if _, isBool := v.(bool); !ok || isBool || f < 0 || f > 1 {
+				return &Error{"routing.classifier.max_confidence must be a number from 0 to 1"}
+			}
+		}
+		if v, has := c.Get("ttl_seconds"); has {
+			f, ok := ojson.Float(v)
+			if _, isBool := v.(bool); !ok || isBool || f <= 0 {
+				return &Error{"routing.classifier.ttl_seconds must be a positive number"}
+			}
+		}
+	}
 	if sraw, has := r.Get("semantic"); has {
 		sm, ok := sraw.(*ojson.Object)
 		if !ok {
