@@ -292,6 +292,31 @@ when the earlier one is not on PATH or looks out of quota / logged out (its
 already changed the working tree (git status/diff fingerprint), fallback stops
 so two agents never stack edits; check `git status` and rerun with `--backend`.
 
+### Why a run didn't finish
+
+Each ledger line has a `failure` class, or null for a plain DONE. Each try in
+the route also gets its own line under `attempts`, with its backend, model,
+outcome, failure, time and reason. `openroute stats` and the TUI's History tab
+count the classes (`not done: quota 2, auth 1`).
+
+| failure | meaning |
+|---|---|
+| `quota` | usage limit reached or out of credit |
+| `auth` | signed out, login expired or bad API key |
+| `rate_limit` | too many requests; try again shortly |
+| `provider_error` | the model service failed or is overloaded |
+| `missing` | the CLI isn't on PATH |
+| `start_error` | the CLI couldn't be started or is set up wrong |
+| `timeout` | the TTL ran out |
+| `no_status` | exited cleanly without a `STATUS:` report |
+| `crash` | exited with an error, or was killed, without a report |
+| `blocked` / `budget` | reported BLOCKED or BUDGET_EXHAUSTED |
+| `unverified` | reported DONE, but checks or evidence failed |
+
+Quota, auth, rate limit and provider errors are told apart by which of the
+backend's `limit_patterns` matched. Runs logged before this field existed show
+`unavailable` for all four.
+
 ### Limits
 
 | limit | default | key |

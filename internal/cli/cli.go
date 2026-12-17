@@ -440,7 +440,7 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 		switch last.Outcome {
 		case "timeout", "no_status", "missing", "unavailable", "failed":
 			if last.Reason != "" {
-				errf("%s", last.Reason)
+				errf("%s [%s]", last.Reason, runner.Classify(last))
 			}
 		case "done":
 			var tok []string
@@ -513,6 +513,9 @@ func cmdStats(cwd string, all bool) (int, error) {
 	out("%-10s %-10s %5s %5s %8s  tokens", "backend", "kind", "runs", "DONE", "minutes")
 	for _, g := range groups {
 		out("%-10s %-10s %5d %5d %8.1f  %s", ojson.Str(g.Backend), ojson.Str(g.Kind), g.Runs, g.Done, g.Seconds/60, g.TokenText())
+	}
+	if f := ledger.CountsText(ledger.FailureCounts(runs)); f != "" {
+		out("not done: %s", f)
 	}
 	return 0, nil
 }

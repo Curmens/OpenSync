@@ -111,9 +111,14 @@ func (m *Model) viewHistory() string {
 				fmt.Sprintf("%.1f", g.Seconds/60), tok})
 		}
 		b.WriteString(table([]string{"BACKEND", "KIND", "RUNS", "DONE", "MINUTES", "TOKENS"}, rows, -1, nil))
+		failLine := 0
+		if f := ledger.CountsText(ledger.FailureCounts(m.runs)); f != "" {
+			b.WriteString(sDim.Render("not done: "+f) + "\n")
+			failLine = 1
+		}
 
 		// A window of recent runs around the selection that fits the screen.
-		room := m.height - 14 - len(groups) - min(len(m.notes), shownNotes)
+		room := m.height - 14 - len(groups) - failLine - min(len(m.notes), shownNotes)
 		if room < 3 {
 			room = 3
 		}
