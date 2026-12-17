@@ -30,6 +30,18 @@ export function timeAgo(iso: string, now: Date = new Date()): string {
   return shortDate.format(time)
 }
 
+// recentGroup names the sidebar heading a chat updated at iso falls under.
+export function recentGroup(iso: string, now: Date = new Date()): string {
+  const time = Date.parse(iso)
+  if (!Number.isFinite(time)) return 'Older'
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const day = 86_400_000
+  if (time >= midnight) return 'Today'
+  if (time >= midnight - day) return 'Yesterday'
+  if (time >= midnight - 6 * day) return 'This week'
+  return 'Older'
+}
+
 // errorText is a failed binding call's message without the RuntimeError
 // prefix the Wails runtime adds.
 export function errorText(cause: unknown): string {

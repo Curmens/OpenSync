@@ -21,6 +21,16 @@ export function Read(root: string, path: string): $CancellablePromise<$models.Fi
     return $Call.ByID(1885195990, root, path);
 }
 
+/**
+ * Search lists project files whose path contains every word of query, for
+ * attaching files to a chat prompt. In a git repository it lists tracked and
+ * untracked files that are not ignored; elsewhere it walks the folder and
+ * skips hidden folders and node_modules. Matches on the file name rank first.
+ */
+export function Search(root: string, query: string, limit: number): $CancellablePromise<string[] | null> {
+    return $Call.ByID(3964513710, root, query, limit);
+}
+
 export function Tree(root: string, dir: string): $CancellablePromise<$models.FileEntry[] | null> {
     return $Call.ByID(238507394, root, dir);
 }

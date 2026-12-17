@@ -23,6 +23,12 @@ const paths = {
   routes: <><circle cx="6" cy="18" r="2" /><circle cx="6" cy="6" r="2" /><circle cx="18" cy="6" r="2" /><path d="M6 16V8m0 8a6 6 0 0 1 6-6h2a4 4 0 0 0 4-2" /></>,
   panelRight: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M15 5v14" /></>,
   x: <path d="m6 6 12 12M6 18 18 6" />,
+  file: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5" /></>,
+  pencil: <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z" />,
+  terminal: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="m7 9 3 3-3 3m5 0h5" /></>,
+  globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>,
+  retry: <><path d="M4 12a8 8 0 0 1 14-5.3L20 9" /><path d="M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15" /><path d="M4 20v-5h5" /></>,
+  sparkle: <path d="M12 3v4m0 10v4M3 12h4m10 0h4M6 6l2.5 2.5m7 7L18 18M6 18l2.5-2.5m7-7L18 6" />,
 }
 
 export type IconName = keyof typeof paths

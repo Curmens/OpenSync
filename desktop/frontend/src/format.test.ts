@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { errorText, formatCompact, formatCount, formatDate, timeAgo } from './format'
+import { errorText, formatCompact, formatCount, formatDate, recentGroup, timeAgo } from './format'
 
 describe('formatCount', () => {
   it('uses en-US thousands separators', () => {
@@ -54,5 +54,16 @@ describe('errorText', () => {
   it('keeps other messages whole', () => {
     expect(errorText('kind needs at least one route step')).toBe('kind needs at least one route step')
     expect(errorText(new Error('Error: busy'))).toBe('busy')
+  })
+})
+
+describe('recentGroup', () => {
+  const now = new Date(2026, 11, 16, 15, 0)
+  it('groups by calendar day', () => {
+    expect(recentGroup(new Date(2026, 11, 16, 0, 5).toISOString(), now)).toBe('Today')
+    expect(recentGroup(new Date(2026, 11, 15, 23, 59).toISOString(), now)).toBe('Yesterday')
+    expect(recentGroup(new Date(2026, 11, 11, 9, 0).toISOString(), now)).toBe('This week')
+    expect(recentGroup(new Date(2026, 11, 1).toISOString(), now)).toBe('Older')
+    expect(recentGroup('not a date', now)).toBe('Older')
   })
 })

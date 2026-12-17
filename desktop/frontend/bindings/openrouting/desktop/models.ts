@@ -312,6 +312,26 @@ export interface TestResult {
     "Code": number;
 }
 
+/**
+ * TurnChange is one file a turn changed.
+ */
+export interface TurnChange {
+    "path": string;
+
+    /**
+     * A, M or D
+     */
+    "status": string;
+    "added": number;
+    "removed": number;
+    "binary": boolean;
+
+    /**
+     * "", "accepted" or "rejected"
+     */
+    "review": string;
+}
+
 export interface UsageQuery {
     "From": string;
     "To": string;

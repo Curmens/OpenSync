@@ -12,6 +12,9 @@ import AccountsPage from './pages/AccountsPage'
 import RoutesPage from './pages/RoutesPage'
 import ChatPage from './pages/ChatPage'
 import SessionsPage from './pages/SessionsPage'
+import StatusBar from './StatusBar'
+import CommandPalette from './CommandPalette'
+import { shortcutLabel } from './palette'
 
 export type Page = 'chat' | 'run' | 'usage' | 'history' | 'accounts' | 'routes' | 'sessions'
 
@@ -72,12 +75,16 @@ export default function App() {
   }
 
   return (
+    <div className="app-frame">
     <div className="shell" data-collapsed={collapsed} data-panel={panel}
       style={{ '--panel-width': `${panelWidth}px` } as CSSProperties}>
       <Sidebar page={page} onPage={setPage} projectID={projectID} onProject={selectProject}
         chatID={chatID} onChat={setChatID} onCollapse={() => setCollapsed(true)} />
       <main className="center">
         <TopBar title={titles[page]} onExpand={collapsed ? () => setCollapsed(false) : undefined}
+          left={<button type="button" className="shell-icon-button" aria-label="Search and jump"
+            title={`Search and jump (${shortcutLabel(document.documentElement.dataset.os)})`}
+            onClick={() => window.dispatchEvent(new Event('openroute:palette'))}><Icon name="search" /></button>}
           right={<button type="button" className="shell-icon-button" aria-label={panel ? 'Hide files panel' : 'Show files panel'}
             aria-pressed={panel} onClick={() => setPanel((open) => !open)}><Icon name="panelRight" /></button>} />
         <div className="center-body" data-page={page}>
@@ -92,6 +99,10 @@ export default function App() {
         </div>
       </main>
       {panel && <RightPanel key={projectID} projectID={projectID} width={panelWidth} onWidth={setPanelWidth} onClose={() => setPanel(false)} />}
+    </div>
+    <StatusBar onOpenChat={openChat} onPage={setPage} />
+    <CommandPalette onPage={setPage} onProject={selectProject} onOpenChat={openChat}
+      onNewChat={() => { setPage('chat'); setChatID('') }} />
     </div>
   )
 }

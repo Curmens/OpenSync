@@ -178,3 +178,55 @@ func TestParseUnifiedDiff(t *testing.T) {
 		t.Fatalf("parseUnifiedDiff = %+v, %t; want %+v, true", got, binary, want)
 	}
 }
+
+func TestFilesServiceSearch(t *testing.T) {
+	root := t.TempDir()
+	filesTestGit(t, root, "init", "-q")
+	if err := os.MkdirAll(filepath.Join(root, "internal", "ledger"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	filesTestWrite(t, root, ".gitignore", []byte("*.tmp\n"))
+	for _, name := range []string{"internal/ledger/ledger.go", "internal/ledger/ledger_test.go", "README.md", "old.tmp", "docs-ledger.md"} {
+		filesTestWrite(t, root, name, []byte("x"))
+	}
+	filesTestCommit(t, root)
+	filesTestWrite(t, root, "internal/ledger/new.go", []byte("x")) // untracked files are listed too
+	s := &FilesService{}
+
+	got, err := s.Search(root, "ledger", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"internal/ledger/ledger.go", "internal/ledger/ledger_test.go", "docs-ledger.md", "internal/ledger/new.go"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Search(ledger) = %v, want %v", got, want)
+	}
+	if got, _ := s.Search(root, "ledger test", 0); !reflect.DeepEqual(got, []string{"internal/ledger/ledger_test.go"}) {
+		t.Fatalf("Search(ledger test) = %v", got)
+	}
+	if got, _ := s.Search(root, "tmp", 0); len(got) != 0 {
+		t.Fatalf("ignored file listed: %v", got)
+	}
+	if got, _ := s.Search(root, "", 2); len(got) != 2 {
+		t.Fatalf("limit not applied: %v", got)
+	}
+}
+
+func TestFilesServiceSearchWithoutGit(t *testing.T) {
+	root := t.TempDir()
+	for _, dir := range []string{"src", ".cache", "node_modules/pkg"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"src/app.ts", ".cache/app.ts", "node_modules/pkg/app.ts"} {
+		filesTestWrite(t, root, name, []byte("x"))
+	}
+	got, err := (&FilesService{}).Search(root, "app", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, []string{"src/app.ts"}) {
+		t.Fatalf("Search = %v", got)
+	}
+}

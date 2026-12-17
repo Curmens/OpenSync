@@ -37,6 +37,14 @@ export function Prompts(q: $models.PromptQuery): $CancellablePromise<$models.Pro
     return $Call.ByID(2907970038, q);
 }
 
+/**
+ * Review accepts a turn's change to a file, which keeps it, or rejects it,
+ * which restores the file as it was before the turn.
+ */
+export function Review(id: string, turn: number, path: string, accept: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2981574139, id, turn, path, accept);
+}
+
 export function Send(id: string, prompt: string, model: string): $CancellablePromise<void> {
     return $Call.ByID(2164379061, id, prompt, model);
 }
@@ -63,4 +71,18 @@ export function Stop(id: string): $CancellablePromise<void> {
 
 export function Suggest(id: string): $CancellablePromise<chat$0.Suggestion> {
     return $Call.ByID(2207942959, id);
+}
+
+/**
+ * TurnChanges lists the files one turn changed, with the user's decision on each.
+ */
+export function TurnChanges(id: string, turn: number): $CancellablePromise<$models.TurnChange[] | null> {
+    return $Call.ByID(3838881609, id, turn);
+}
+
+/**
+ * TurnDiff is the change one turn made to one file.
+ */
+export function TurnDiff(id: string, turn: number, path: string): $CancellablePromise<$models.FileDiff> {
+    return $Call.ByID(417410559, id, turn, path);
 }

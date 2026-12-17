@@ -6,6 +6,8 @@
 # darwin needs macOS (cgo, lipo, codesign). windows cross-compiles without cgo
 # from any OS. linux builds in Docker (golang:bookworm with GTK 3 and
 # WebKitGTK 4.1, through Wails' gtk3 build tag), for amd64 and arm64.
+# darwin adds private_mac_apis so the webview can be transparent over the
+# window's vibrancy; that build is not for the Mac App Store.
 set -eu
 
 cd "$(dirname "$0")"
@@ -29,7 +31,7 @@ darwin() {
 	for arch in arm64 amd64; do
 		CGO_ENABLED=1 GOOS=darwin GOARCH=$arch \
 			CGO_CFLAGS=-mmacosx-version-min=12.0 CGO_LDFLAGS=-mmacosx-version-min=12.0 MACOSX_DEPLOYMENT_TARGET=12.0 \
-			go build $FLAGS -ldflags="-w -s" -o "$tmp/openroute-$arch" .
+			go build $FLAGS,private_mac_apis -ldflags="-w -s" -o "$tmp/openroute-$arch" .
 	done
 	app="$tmp/openroute.app"
 	mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
