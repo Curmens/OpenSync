@@ -238,6 +238,62 @@ func Validate(cfg *ojson.Object) error {
 			return &Error{fmt.Sprintf("backend '%s': prompt_via 'arg' needs a {prompt} entry in command", name)}
 		}
 	}
+	return validateVerification(cfg)
+}
+
+// validateVerification checks the verification block (see package verify):
+// optional positive limits, and suites mapping a name to a non-empty list of
+// checks, each a non-empty command string or a non-empty list of strings.
+func validateVerification(cfg *ojson.Object) error {
+	raw, has := cfg.Get("verification")
+	if !has {
+		return nil
+	}
+	v, ok := raw.(*ojson.Object)
+	if !ok {
+		return &Error{"verification must be an object"}
+	}
+	for _, key := range []string{"ttl_seconds", "output_bytes"} {
+		if val, has := v.Get(key); has {
+			n, ok := ojson.Int(val)
+			if _, isBool := val.(bool); !ok || isBool || n < 0 || (key == "ttl_seconds" && n == 0) {
+				return &Error{fmt.Sprintf("verification.%s must be a positive whole number", key)}
+			}
+		}
+	}
+	sraw, has := v.Get("suites")
+	if !has {
+		return nil
+	}
+	suites, ok := sraw.(*ojson.Object)
+	if !ok {
+		return &Error{"verification.suites must be an object of suite name to a list of checks"}
+	}
+	for _, name := range suites.Keys() {
+		list, ok := suites.Val(name).([]any)
+		if !ok || len(list) == 0 {
+			return &Error{fmt.Sprintf("verification suite '%s' must be a non-empty list of checks", name)}
+		}
+		for _, item := range list {
+			switch c := item.(type) {
+			case string:
+				if strings.TrimSpace(c) == "" {
+					return &Error{fmt.Sprintf("verification suite '%s': a check is an empty command", name)}
+				}
+			case []any:
+				if len(c) == 0 {
+					return &Error{fmt.Sprintf("verification suite '%s': a check is an empty list", name)}
+				}
+				for _, arg := range c {
+					if _, isStr := arg.(string); !isStr {
+						return &Error{fmt.Sprintf("verification suite '%s': a check's arguments must be strings", name)}
+					}
+				}
+			default:
+				return &Error{fmt.Sprintf("verification suite '%s': a check must be a command string or a list of arguments", name)}
+			}
+		}
+	}
 	return nil
 }
 

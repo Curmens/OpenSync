@@ -266,6 +266,34 @@ func pump(r *os.File, dst *sink, echo io.Writer, wg *sync.WaitGroup) {
 // (rc, stdout, stderr, timedOut, startErr). The TTL covers the whole run,
 // including handing over the prompt.
 func execute(argv []string, stdin *string, cwd string, ttl int, env []string, echo bool) (int, string, string, bool, error) {
+	var echoOut io.Writer
+	if echo {
+		echoOut = os.Stdout
+		if EchoStdoutTo != nil {
+			echoOut = EchoStdoutTo
+		}
+	}
+	return executeTo(argv, stdin, cwd, ttl, env, echoOut, os.Stderr, "")
+}
+
+// Exec runs argv in cwd like a backend attempt (in its own process tree, all of
+// it killed when the TTL is reached) without echoing anything. It returns
+// (rc, stdout, stderr, timedOut, startErr); for `openroute verify` checks.
+func Exec(argv []string, cwd string, ttl int, env []string) (int, string, string, bool, error) {
+	return executeTo(argv, nil, cwd, ttl, env, nil, nil, "")
+}
+
+// ExecShell is Exec for a command line run by the platform's shell: /bin/sh -c
+// on POSIX, cmd /d /s /c on Windows (with the line passed to cmd.exe verbatim,
+// so its own quoting rules apply).
+func ExecShell(command, cwd string, ttl int, env []string) (int, string, string, bool, error) {
+	argv, cmdLine := shellCommand(command)
+	return executeTo(argv, nil, cwd, ttl, env, nil, nil, cmdLine)
+}
+
+// executeTo is execute with explicit echo writers (nil: no echo) and, on
+// Windows, an optional raw command line used instead of quoting argv.
+func executeTo(argv []string, stdin *string, cwd string, ttl int, env []string, echoOut, echoErr io.Writer, cmdLine string) (int, string, string, bool, error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = cwd
 	cmd.Env = env
@@ -294,6 +322,7 @@ func execute(argv []string, stdin *string, cwd string, ttl int, env []string, ec
 		cmd.Stdin = inR
 	}
 	plat := prepare(cmd)
+	setCmdLine(cmd, cmdLine)
 	err = cmd.Start()
 	outW.Close()
 	errW.Close()
@@ -331,15 +360,8 @@ func execute(argv []string, stdin *string, cwd string, ttl int, env []string, ec
 	var out, errs sink
 	var wg sync.WaitGroup
 	wg.Add(2)
-	var echoOut io.Writer
-	if echo {
-		echoOut = os.Stdout
-		if EchoStdoutTo != nil {
-			echoOut = EchoStdoutTo
-		}
-	}
 	go pump(outR, &out, echoOut, &wg)
-	go pump(errR, &errs, os.Stderr, &wg)
+	go pump(errR, &errs, echoErr, &wg)
 	if inW != nil {
 		go func() {
 			_, _ = io.WriteString(inW, *stdin)
