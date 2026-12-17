@@ -508,3 +508,33 @@ func TestEscalation(t *testing.T) {
 		}
 	}
 }
+
+func TestSemanticRouting(t *testing.T) {
+	e := setup(t)
+	e.writeGlobal(map[string]any{
+		"backends": map[string]any{"a": fakeBackend(t, "done", "")},
+		"kinds":    map[string]any{"review": map[string]any{"mode": "read", "graph": false, "route": []any{map[string]any{"backend": "a"}}}},
+		"routing":  map[string]any{"semantic": map[string]any{"enabled": true, "dataset": "set.jsonl"}},
+	})
+	lines := []string{
+		`{"id":"cache-1","kind":"review","brief":"Task: review the cache eviction policy for races","tier":"medium"}`,
+		`{"id":"cache-2","kind":"review","brief":"Task: review cache eviction under concurrent writers","tier":"medium"}`,
+		`{"id":"cache-3","kind":"review","brief":"Task: review eviction of the cache in the store","tier":"medium"}`,
+	}
+	os.WriteFile(filepath.Join(e.work, "set.jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+	code, out, errS := e.cli(str("Task: review the cache eviction code"), "preflight", "review")
+	if code != 0 || !strings.Contains(out, "similar: cache-") || !strings.Contains(out, "point to medium") {
+		t.Fatalf("code %d\n%s\n%s", code, out, errS)
+	}
+	// eval routing leaves each case out of its own neighbours.
+	code, out, errS = e.cli(nil, "eval", "routing", "set.jsonl", "--all")
+	if code != 0 || !strings.Contains(out, "semantic routing on") || !strings.Contains(out, "tier:         3/3") {
+		t.Fatalf("code %d\n%s\n%s", code, out, errS)
+	}
+	// A broken dataset turns semantic routing off with a message, not an error.
+	os.WriteFile(filepath.Join(e.work, "set.jsonl"), []byte("nope\n"), 0o644)
+	code, _, errS = e.cli(str("Task: review the cache eviction code"), "preflight", "review")
+	if code != 0 || !strings.Contains(errS, "semantic routing is off") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+}

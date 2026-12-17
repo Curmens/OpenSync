@@ -377,6 +377,38 @@ func validateRouting(cfg *ojson.Object) error {
 			}
 		}
 	}
+	if sraw, has := r.Get("semantic"); has {
+		sm, ok := sraw.(*ojson.Object)
+		if !ok {
+			return &Error{"routing.semantic must be an object"}
+		}
+		if v, has := sm.Get("enabled"); has {
+			if _, isBool := v.(bool); !isBool {
+				return &Error{"routing.semantic.enabled must be true or false"}
+			}
+		}
+		if v, has := sm.Get("dataset"); has {
+			if _, isStr := v.(string); !isStr {
+				return &Error{"routing.semantic.dataset must be a file path, or \"\" for the project's routing-eval.jsonl"}
+			}
+		}
+		for _, key := range []string{"neighbours", "min_neighbours"} {
+			if v, has := sm.Get(key); has {
+				f, ok := ojson.Float(v)
+				if _, isBool := v.(bool); !ok || isBool || f < 1 || f != float64(int(f)) {
+					return &Error{fmt.Sprintf("routing.semantic.%s must be a whole number of at least 1", key)}
+				}
+			}
+		}
+		for _, key := range []string{"min_similarity", "min_agreement"} {
+			if v, has := sm.Get(key); has {
+				f, ok := ojson.Float(v)
+				if _, isBool := v.(bool); !ok || isBool || f < 0 || f > 1 {
+					return &Error{fmt.Sprintf("routing.semantic.%s must be a number from 0 to 1", key)}
+				}
+			}
+		}
+	}
 	if mraw, has := r.Get("models"); has {
 		m, ok := mraw.(*ojson.Object)
 		if !ok {

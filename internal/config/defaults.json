@@ -27,6 +27,14 @@
       "on_security_failure": "strongest_model",
       "on_test_failure": "same_model_then_escalate"
     },
+    "semantic": {
+      "enabled": false,
+      "dataset": "",
+      "neighbours": 5,
+      "min_similarity": 0.35,
+      "min_neighbours": 2,
+      "min_agreement": 0.6
+    },
     "preflight": {
       "enabled": false,
       "max_auto_confidence": 0.85,

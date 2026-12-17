@@ -11,6 +11,7 @@ import (
 
 	"openrouting/internal/evalset"
 	"openrouting/internal/projects"
+	"openrouting/internal/semantic"
 )
 
 func (a *app) evalCommand() *cobra.Command {
@@ -153,13 +154,25 @@ func cmdEvalRouting(cwd, file string, showAll bool) (int, error) {
 	for i, t := range evalset.Tiers {
 		tierIdx[t] = i
 	}
+	sem := semanticIndex(project, cfg, cwd)
+	if file != "" && sem != nil {
+		// Score against the dataset being evaluated, one case left out at a time.
+		docs := make([]semantic.Doc, 0, len(cases))
+		for _, c := range cases {
+			docs = append(docs, semantic.Doc{ID: c.ID, Kind: c.Kind, Text: c.Brief, Complexity: c.Complexity, Risk: c.Risk, Tier: c.Tier})
+		}
+		sem.index = semantic.Build(docs)
+	}
 	out("%s: %d cases", path, len(cases))
+	if sem != nil {
+		out("semantic routing on: each case is scored without itself in the index")
+	}
 	for _, c := range cases {
 		if !cfg.Obj("kinds").Has(c.Kind) {
 			out("  %-24s skipped: unknown kind '%s'", c.ID, c.Kind)
 			continue
 		}
-		r := preflightFor(project, cfg, cwd, c.Kind, c.Brief)
+		r := preflightWith(project, cfg, cwd, c.Kind, c.Brief, sem, c.ID)
 		var wrong []string
 		check := func(s *labelScore, name, want, got string) {
 			if want == "" {
