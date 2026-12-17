@@ -11,6 +11,23 @@ import * as confidence$0 from "../internal/confidence/models.js";
 // @ts-ignore: Unused imports
 import * as usage$0 from "../internal/usage/models.js";
 
+export interface APIKeyInfo {
+    "Name": string;
+    "Prefix": string;
+    "Created": number;
+    "LastUsed": number;
+}
+
+export interface APIStatus {
+    "Running": boolean;
+    "Port": number;
+    "URL": string;
+    "Requests": number;
+    "Active": number;
+    "Keys": number;
+    "Error": string;
+}
+
 export interface AccountInfo {
     "Name": string;
     "Tool": string;
