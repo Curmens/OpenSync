@@ -51,6 +51,7 @@ type Attempt struct {
 	Outcome string // done | no_status | timeout | unavailable | missing | failed (| unverified, set by the CLI)
 	RC      *int
 	Hit     string // the limit_patterns entry that matched, for unavailable attempts
+	Start   time.Time
 	Status  string
 	Seconds float64
 	Tokens  *ojson.Object
@@ -576,6 +577,13 @@ func setEnv(env []string, key, value string) []string {
 
 // RunBackend runs one backend and classifies the outcome.
 func RunBackend(name string, backend *ojson.Object, model *string, mode, prompt, cwd string, ttl int, agent string) Attempt {
+	began := time.Now()
+	a := runBackend(name, backend, model, mode, prompt, cwd, ttl, agent)
+	a.Start = began
+	return a
+}
+
+func runBackend(name string, backend *ojson.Object, model *string, mode, prompt, cwd string, ttl int, agent string) Attempt {
 	m := ""
 	if model != nil {
 		m = *model
