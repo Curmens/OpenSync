@@ -36,3 +36,22 @@ not json
 		t.Fatalf("tokens %q", got)
 	}
 }
+
+func TestUnverifiedIsNotDone(t *testing.T) {
+	runs := Load(nil)
+	for _, line := range []string{
+		`{"backend":"a","kind":"code","outcome":"done","status":"DONE"}`,
+		`{"backend":"a","kind":"code","outcome":"unverified","status":"DONE","verified":false}`,
+		`{"backend":"a","kind":"code","outcome":"no_status","status":null}`,
+	} {
+		v, _ := ojson.Decode([]byte(line))
+		runs = append(runs, v.(*ojson.Object))
+	}
+	groups, _ := Summarize(runs)
+	if len(groups) != 1 || groups[0].Runs != 3 || groups[0].Done != 1 {
+		t.Fatalf("%+v", groups[0])
+	}
+	if Result(runs[0]) != "DONE" || Result(runs[1]) != "UNVERIFIED" || Result(runs[2]) != "no_status" {
+		t.Fatal(Result(runs[0]), Result(runs[1]), Result(runs[2]))
+	}
+}

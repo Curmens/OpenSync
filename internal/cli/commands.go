@@ -88,14 +88,15 @@ func (a *app) commands() []*cobra.Command {
 	}
 
 	var backend, model string
-	var dryRun, noKnow, noGraph bool
+	var dryRun, noKnow, noGraph, noVerify bool
 	runCmd := &cobra.Command{
 		Use:   "run [flags] kind [brief]",
 		Short: "route a brief to a backend",
 		Long: "Route a brief to the first available backend in the kind's route.\n\n" +
 			"The brief is the BRIEF argument (text, or a file path), or stdin when it is missing or \"-\".\n" +
+			"When the kind sets \"verify\", its verification checks run after a DONE report and must pass.\n" +
 			"Exit codes: 0 done, 2 bad brief or usage, 3 no STATUS report, 4 no backend available,\n" +
-			"124 time limit, 130 interrupted.",
+			"5 DONE but a verification check failed, 124 time limit, 130 interrupted.",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return fmt.Errorf("the following arguments are required: kind")
@@ -106,7 +107,7 @@ func (a *app) commands() []*cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ra := runArgs{kind: args[0], dryRun: dryRun, noKnow: noKnow, noGraph: noGraph}
+			ra := runArgs{kind: args[0], dryRun: dryRun, noKnow: noKnow, noGraph: noGraph, noVerify: noVerify}
 			if len(args) == 2 {
 				ra.brief, ra.briefGiven = args[1], true
 			}
@@ -133,6 +134,7 @@ func (a *app) commands() []*cobra.Command {
 	f.BoolVar(&dryRun, "dry-run", false, "print the assembled prompt and route without running")
 	f.BoolVar(&noKnow, "no-knowledge", false, "leave out the project knowledge block")
 	f.BoolVar(&noGraph, "no-graph", false, "leave out graphify context")
+	f.BoolVar(&noVerify, "no-verify", false, "skip the kind's verification checks after a DONE report")
 	a.bind("ttl", f.Lookup("ttl"))
 
 	return []*cobra.Command{

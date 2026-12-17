@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"openrouting/internal/runner"
 )
 
 func (e *env) setupVerification(suites map[string]any) {
@@ -89,5 +91,106 @@ func TestDoctorMentionsVerification(t *testing.T) {
 	_, out, _ := e.cli(nil, "doctor")
 	if !strings.Contains(out, "verification suites: code") {
 		t.Fatal(out)
+	}
+}
+
+// setupGate writes a config whose "code" kind routes to one fake backend and
+// verifies with the given suites.
+func (e *env) setupGate(mode string, verifyNames any, suites map[string]any) {
+	e.writeGlobal(map[string]any{
+		"backends":     map[string]any{"a": fakeBackend(e.t, mode, "")},
+		"kinds":        map[string]any{"code": map[string]any{"mode": "write", "route": []any{map[string]any{"backend": "a"}}, "graph": false, "verify": verifyNames}},
+		"verification": map[string]any{"ttl_seconds": 30, "suites": suites},
+	})
+}
+
+func TestGatePasses(t *testing.T) {
+	e := setup(t)
+	e.setupGate("done", []any{"ok"}, map[string]any{"ok": []any{pyCheck("print('green')")}})
+	code, _, errS := e.cli(str(goodBrief), "run", "code")
+	if code != 0 || !strings.Contains(errS, "verifying DONE with 1 checks") || !strings.Contains(errS, "verification passed") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	r := e.lastRun()
+	if r["outcome"] != "done" || r["verified"] != true {
+		t.Fatal(jsonOf(r))
+	}
+	v := r["verification"].(map[string]any)
+	c := v["checks"].([]any)[0].(map[string]any)
+	if v["passed"] != true || c["passed"] != true {
+		t.Fatal(jsonOf(v))
+	}
+	if _, has := c["output"]; has {
+		t.Fatal("a passed check keeps no output in the ledger: " + jsonOf(c))
+	}
+}
+
+func TestGateFailsDone(t *testing.T) {
+	e := setup(t)
+	e.setupGate("done", true, map[string]any{
+		"tests": []any{pyCheck("import sys; print('1 test failed'); sys.exit(1)")},
+		"lint":  []any{pyCheck("print('clean')")},
+	})
+	code, out, errS := e.cli(str(goodBrief), "run", "code")
+	if code != runner.ExitUnverified {
+		t.Fatalf("code %d\n%s\n%s", code, out, errS)
+	}
+	if !strings.Contains(errS, "1 of 2 verification checks failed") || !strings.Contains(errS, "1 test failed") {
+		t.Fatal(errS)
+	}
+	r := e.lastRun()
+	if r["outcome"] != "unverified" || r["status"] != "DONE" || r["verified"] != false || r["exit"] != float64(runner.ExitUnverified) {
+		t.Fatal(jsonOf(r))
+	}
+	checks := r["verification"].(map[string]any)["checks"].([]any)
+	if len(checks) != 2 || !strings.Contains(jsonOf(checks), "1 test failed") {
+		t.Fatal(jsonOf(checks))
+	}
+}
+
+func TestGateTellsTheAgent(t *testing.T) {
+	e := setup(t)
+	e.setupGate("done", []any{"ok"}, map[string]any{"ok": []any{"go vet ./..."}})
+	code, out, _ := e.cli(str(goodBrief), "run", "code", "--dry-run")
+	if code != 0 || !strings.Contains(out, "# verify: ok (1 checks)") || !strings.Contains(out, "## Verification") ||
+		!strings.Contains(out, "- `go vet ./...`") {
+		t.Fatalf("code %d\n%s", code, out)
+	}
+	_, out, _ = e.cli(str(goodBrief), "run", "code", "--dry-run", "--no-verify")
+	if strings.Contains(out, "## Verification") || strings.Contains(out, "# verify:") {
+		t.Fatal(out)
+	}
+}
+
+func TestGateSkipped(t *testing.T) {
+	e := setup(t)
+	failing := map[string]any{"bad": []any{pyCheck("import sys; sys.exit(1)")}}
+	e.setupGate("done", []any{"bad"}, failing)
+	code, _, errS := e.cli(str(goodBrief), "run", "code", "--no-verify")
+	if code != 0 || strings.Contains(errS, "verifying") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	if _, has := e.lastRun()["verification"]; has {
+		t.Fatal(jsonOf(e.lastRun()))
+	}
+	// No DONE, no checks: the run's own outcome stands.
+	e.setupGate("nostatus", []any{"bad"}, failing)
+	code, _, errS = e.cli(str(goodBrief), "run", "code")
+	if code != runner.ExitNoStatus || strings.Contains(errS, "verifying") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+}
+
+func TestKindVerifyValidated(t *testing.T) {
+	e := setup(t)
+	e.setupGate("done", []any{"missing"}, map[string]any{"ok": []any{"exit 0"}})
+	code, _, errS := e.cli(str(goodBrief), "run", "code")
+	if code != 2 || !strings.Contains(errS, "verify names unknown suite 'missing'") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	e.setupGate("done", "yes", map[string]any{"ok": []any{"exit 0"}})
+	code, _, errS = e.cli(str(goodBrief), "run", "code")
+	if code != 2 || !strings.Contains(errS, "verify must be true, false or a list") {
+		t.Fatalf("code %d\n%s", code, errS)
 	}
 }

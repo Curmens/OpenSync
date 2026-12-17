@@ -23,6 +23,7 @@ import (
 	"openrouting/internal/py"
 	"openrouting/internal/runner"
 	"openrouting/internal/sh"
+	"openrouting/internal/verify"
 )
 
 // Version is the openroute version.
@@ -295,6 +296,7 @@ type runArgs struct {
 	backend, model          *string
 	ttl                     int
 	dryRun, noKnow, noGraph bool
+	noVerify                bool
 }
 
 func cmdRun(cwd string, a runArgs) (int, error) {
@@ -385,10 +387,28 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 		}
 	}
 	mode := ojson.Str(kind.Val("mode"))
+	var checks []verify.Check
+	if !a.noVerify {
+		checks, err = verify.Plan(cfg, verify.KindSuites(cfg, kind))
+		if err != nil {
+			errf("%s", err)
+			return runner.ExitUsage, nil
+		}
+	}
 	prompt := brief.Assemble(text, mode, knowledge, graphText)
+	if len(checks) > 0 {
+		var cmds []string
+		for _, c := range checks {
+			cmds = append(cmds, c.Command)
+		}
+		prompt = strings.TrimRight(prompt, "\n") + "\n\n" + brief.VerifyNote(cmds) + "\n"
+	}
 
 	if a.dryRun {
 		out("# project: %s\n# kind: %s [%s]\n# route: %s", project.ID, a.kind, mode, routeString(route))
+		if len(checks) > 0 {
+			out("# verify: %s (%d checks)", strings.Join(verify.KindSuites(cfg, kind), ", "), len(checks))
+		}
 		out("# prompt: %d bytes\n", len(prompt))
 		out("%s", prompt)
 		return 0, nil
@@ -427,7 +447,18 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 			errf("%s", msg)
 		}
 	}
+	var report *verify.Report
+	if len(attempts) > 0 && len(checks) > 0 {
+		last := &attempts[len(attempts)-1]
+		if last.Outcome == "done" && last.Status == "DONE" {
+			report, code = gate(checks, project, cwd, cfg, last, code)
+		}
+	}
 	entry := runner.LedgerEntry(a.kind, attempts, len(text), len(prompt), code)
+	if report != nil {
+		entry.Set("verified", report.Passed)
+		entry.Set("verification", report.LedgerJSON())
+	}
 	f, err := os.OpenFile(project.RunsPath(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err == nil {
 		_, err = f.WriteString(ojson.Marshal(entry) + "\n")
@@ -563,7 +594,8 @@ const Instructions = "## Routing tasks with openroute\n" +
 	"- Project knowledge for this repo is added automatically. Record durable facts with\n" +
 	"  `openroute remember \"...\"`; never put another project's details in a brief.\n" +
 	"- Each run ends with `STATUS: DONE | BLOCKED | BUDGET_EXHAUSTED`. Exit codes: 0 done, 2 bad brief,\n" +
-	"  3 no STATUS report, 4 no backend available, 124 time limit ({ttl}s; set `--ttl` lower for small tasks).\n" +
+	"  3 no STATUS report, 4 no backend available, 5 DONE but a verification check failed (fix it, then rerun),\n" +
+	"  124 time limit ({ttl}s; set `--ttl` lower for small tasks).\n" +
 	"- Read-only kinds cannot run git: put the diff in Context.\n" +
 	"- After a write run, check `git diff` and run the tests yourself before reporting it done; treat review and\n" +
 	"  architecture output as advice to verify.\n" +

@@ -54,6 +54,24 @@ func Number(v any) (float64, bool) {
 	return ojson.Float(v)
 }
 
+// IsDone reports whether a run counts as done: the backend reported DONE and
+// no verification check failed afterwards.
+func IsDone(r *ojson.Object) bool {
+	return r.Val("status") == "DONE" && r.Val("outcome") != "unverified"
+}
+
+// Result is the word that sums a run up: its STATUS, UNVERIFIED when the
+// checks failed after a DONE, or else its outcome.
+func Result(r *ojson.Object) string {
+	if r.Val("outcome") == "unverified" {
+		return "UNVERIFIED"
+	}
+	if r.Val("status") != nil {
+		return ojson.Str(r.Val("status"))
+	}
+	return ojson.Str(r.Val("outcome"))
+}
+
 // Summarize totals runs per backend and kind, sorted by backend then kind,
 // and counts the runs that used a fallback.
 func Summarize(runs []*ojson.Object) (groups []*Group, fallbacks int) {
@@ -68,7 +86,7 @@ func Summarize(runs []*ojson.Object) (groups []*Group, fallbacks int) {
 			groups = append(groups, g)
 		}
 		g.Runs++
-		if r.Val("status") == "DONE" {
+		if IsDone(r) {
 			g.Done++
 		}
 		if s, ok := Number(r.Val("seconds")); ok {
