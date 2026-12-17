@@ -303,6 +303,11 @@ func validateRouting(cfg *ojson.Object) error {
 			}
 		}
 	}
+	if v, has := r.Get("max_tier"); has {
+		if s, isStr := v.(string); !isStr || (s != "" && !isTier(s)) {
+			return &Error{"routing.max_tier must be one of " + strings.Join(RoutingTiers, ", ") + ", or \"\" for no cap"}
+		}
+	}
 	if mraw, has := r.Get("models"); has {
 		m, ok := mraw.(*ojson.Object)
 		if !ok {

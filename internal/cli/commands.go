@@ -96,7 +96,7 @@ func (a *app) commands() []*cobra.Command {
 	}
 
 	var backend, model string
-	var dryRun, noKnow, noGraph, noVerify bool
+	var dryRun, noKnow, noGraph, noVerify, withPreflight, noPreflight bool
 	runCmd := &cobra.Command{
 		Use:   "run [flags] kind [brief]",
 		Short: "route a brief to a backend",
@@ -116,6 +116,13 @@ func (a *app) commands() []*cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ra := runArgs{kind: args[0], dryRun: dryRun, noKnow: noKnow, noGraph: noGraph, noVerify: noVerify}
+			if withPreflight && noPreflight {
+				return fmt.Errorf("--preflight and --no-preflight cannot be used together")
+			}
+			if withPreflight || noPreflight {
+				on := withPreflight
+				ra.preflight = &on
+			}
 			if len(args) == 2 {
 				ra.brief, ra.briefGiven = args[1], true
 			}
@@ -143,6 +150,8 @@ func (a *app) commands() []*cobra.Command {
 	f.BoolVar(&noKnow, "no-knowledge", false, "leave out the project knowledge block")
 	f.BoolVar(&noGraph, "no-graph", false, "leave out graphify context")
 	f.BoolVar(&noVerify, "no-verify", false, "skip the kind's verification checks after a DONE report")
+	f.BoolVar(&withPreflight, "preflight", false, "pick each step's model from a preflight of the brief (routing.preflight.enabled)")
+	f.BoolVar(&noPreflight, "no-preflight", false, "use the configured route's models as they are")
 	a.bind("ttl", f.Lookup("ttl"))
 
 	return []*cobra.Command{
