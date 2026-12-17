@@ -135,3 +135,19 @@ func TestRoutingConfigValidated(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphSignals(t *testing.T) {
+	cfg := cfgWith(t, "")
+	brief := "Task: change Store\nDone when: tests pass\nBudget: 2\nEvidence required: test output"
+	fresh := &GraphSignals{Seeds: 1, Files: 9, Packages: 5, Relationships: 30, MaxDepth: 4, Fresh: true}
+	r := Assess(Input{Cfg: cfg, Kind: "review", Brief: brief, Graph: fresh})
+	if r.Complexity == "low" || !strings.Contains(strings.Join(r.Reasons, "\n"), "graph: 5 packages, dependency depth 4") {
+		t.Fatalf("%+v", r)
+	}
+	stale := *fresh
+	stale.Fresh, stale.Stale = false, "the last commit is newer than the graph"
+	r = Assess(Input{Cfg: cfg, Kind: "review", Brief: brief, Graph: &stale})
+	if r.Complexity != "low" || !strings.Contains(strings.Join(r.Reasons, "\n"), "the graph was not used: the last commit is newer") {
+		t.Fatalf("%+v", r)
+	}
+}
