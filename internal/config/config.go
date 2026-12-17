@@ -308,6 +308,38 @@ func validateRouting(cfg *ojson.Object) error {
 			return &Error{"routing.max_tier must be one of " + strings.Join(RoutingTiers, ", ") + ", or \"\" for no cap"}
 		}
 	}
+	if eraw, has := r.Get("escalation"); has {
+		e, ok := eraw.(*ojson.Object)
+		if !ok {
+			return &Error{"routing.escalation must be an object"}
+		}
+		if v, has := e.Get("enabled"); has {
+			if _, isBool := v.(bool); !isBool {
+				return &Error{"routing.escalation.enabled must be true or false"}
+			}
+		}
+		if v, has := e.Get("max_attempts"); has {
+			f, ok := ojson.Float(v)
+			if _, isBool := v.(bool); !ok || isBool || f < 0 || f != float64(int(f)) || f > 5 {
+				return &Error{"routing.escalation.max_attempts must be a whole number from 0 to 5"}
+			}
+		}
+		policies := []string{"stop", "same_model", "same_model_then_escalate", "stronger_model", "strongest_model"}
+		for _, key := range []string{"on_verification_failure", "on_security_failure", "on_test_failure"} {
+			v, has := e.Get(key)
+			if !has {
+				continue
+			}
+			s, isStr := v.(string)
+			okP := false
+			for _, p := range policies {
+				okP = okP || s == p
+			}
+			if !isStr || !okP {
+				return &Error{fmt.Sprintf("routing.escalation.%s must be one of %s", key, strings.Join(policies, ", "))}
+			}
+		}
+	}
 	if mraw, has := r.Get("models"); has {
 		m, ok := mraw.(*ojson.Object)
 		if !ok {

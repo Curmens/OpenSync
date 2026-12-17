@@ -20,6 +20,13 @@
   },
   "routing": {
     "max_tier": "",
+    "escalation": {
+      "enabled": false,
+      "max_attempts": 2,
+      "on_verification_failure": "stronger_model",
+      "on_security_failure": "strongest_model",
+      "on_test_failure": "same_model_then_escalate"
+    },
     "preflight": {
       "enabled": false,
       "max_auto_confidence": 0.85,

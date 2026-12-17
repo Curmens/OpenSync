@@ -439,3 +439,72 @@ func TestDynamicRouting(t *testing.T) {
 		t.Fatal(code, errS)
 	}
 }
+
+func TestEscalation(t *testing.T) {
+	e := setup(t)
+	check := python() + ` -c "import sys; sys.exit(0 if open('model.txt').read() == 'big' else 1)"`
+	write := func(escalation map[string]any, suite string) {
+		e.writeGlobal(map[string]any{
+			"backends": map[string]any{"a": fakeBackend(t, "model-file", "")},
+			"kinds": map[string]any{"code": map[string]any{"mode": "write", "graph": false, "verify": []any{suite},
+				"route": []any{map[string]any{"backend": "a", "model": "mid"}}}},
+			"verification": map[string]any{"suites": map[string]any{suite: []any{check}}},
+			"routing": map[string]any{
+				"escalation": escalation,
+				"models":     map[string]any{"a": map[string]any{"cheap": "small", "medium": "mid", "strong": "big", "strongest": "huge"}},
+			},
+		})
+	}
+	// A lint-style failure goes one tier up: mid -> big, which passes.
+	write(map[string]any{"enabled": true}, "lint")
+	code, _, errS := e.cli(str(goodBrief), "run", "code")
+	if code != 0 || !strings.Contains(errS, "escalating after a verification failure (stronger_model): a:mid -> a:big") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	r := e.lastRun()
+	if r["outcome"] != "done" || r["verified"] != true || r["model"] != "big" || len(r["attempts"].([]any)) != 2 {
+		t.Fatal(jsonOf(r))
+	}
+	esc := r["escalations"].([]any)[0].(map[string]any)
+	if esc["from"] != "a:mid" || esc["to"] != "a:big" || esc["failed"] != "verification" || esc["tier"] != "strong" {
+		t.Fatal(jsonOf(esc))
+	}
+	// The second prompt carries the failed attempt, not a conversation.
+	prompts, _ := os.ReadFile(filepath.Join(e.work, "prompts.txt"))
+	second := strings.Split(string(prompts), "=====")[1]
+	for _, want := range []string{"## Previous attempt (failed verification)", "A previous agent (a:mid)", "### Failed checks", "[lint]", "### Its final report", "changed model.txt"} {
+		if !strings.Contains(second, want) {
+			t.Errorf("missing %q in the escalation prompt", want)
+		}
+	}
+
+	// A security failure jumps to the strongest tier.
+	os.Remove(filepath.Join(e.work, "prompts.txt"))
+	write(map[string]any{"enabled": true}, "security")
+	e.cli(str(goodBrief), "run", "code")
+	r = e.lastRun()
+	if r["model"] != "huge" || r["outcome"] != "unverified" {
+		t.Fatal(jsonOf(r))
+	}
+	// huge fails too, and there is nothing stronger.
+	if len(r["escalations"].([]any)) != 1 {
+		t.Fatal(jsonOf(r["escalations"]))
+	}
+
+	// A test failure retries the same model first, then escalates.
+	write(map[string]any{"enabled": true, "max_attempts": 2}, "unit-tests")
+	code, _, errS = e.cli(str(goodBrief), "run", "code")
+	r = e.lastRun()
+	if code != 0 || !strings.Contains(errS, "a:mid -> a:mid") || !strings.Contains(errS, "a:mid -> a:big") || len(r["attempts"].([]any)) != 3 {
+		t.Fatalf("code %d\n%s\n%s", code, errS, jsonOf(r))
+	}
+
+	// max_attempts 0, a stop policy and disabled escalation leave the run unverified.
+	for _, esc := range []map[string]any{{"enabled": true, "max_attempts": 0}, {"enabled": true, "on_verification_failure": "stop"}, {"enabled": false}} {
+		write(esc, "lint")
+		code, _, _ = e.cli(str(goodBrief), "run", "code")
+		if r = e.lastRun(); code != runner.ExitUnverified || len(r["attempts"].([]any)) != 1 || r["escalations"] != nil {
+			t.Fatalf("%v: code %d %s", esc, code, jsonOf(r))
+		}
+	}
+}

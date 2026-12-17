@@ -824,6 +824,32 @@ The ledger's `routing` records it as `selected_by: "preflight"` with the
 `complexity`, `risk`, `tier`, `confidence`, `reasons` and both the route that
 ran and the `static_route`. `stats --routing` then compares the outcomes.
 
+### Escalation after a failed check
+
+With `routing.escalation.enabled`, a run that reports DONE but fails a
+verification check is tried again, up to `max_attempts` more times (2 by
+default). A failed check counts as security if its suite or command mentions
+security, semgrep, gosec, bandit, audit and the like. It counts as a test if
+it mentions test, pytest, vitest, jest and the like. Anything else is a
+verification failure. Each kind of failure has its own policy:
+
+| setting | default | what happens |
+|---|---|---|
+| `on_verification_failure` | `stronger_model` | the next tier up for the same backend |
+| `on_security_failure` | `strongest_model` | the `strongest` tier |
+| `on_test_failure` | `same_model_then_escalate` | the same model once, then the next tier up |
+
+`same_model` and `stop` are also accepted. When several checks fail, the
+strongest policy applies. Models come from `routing.models` and are capped by
+`routing.max_tier`. Escalation stops when there is no stronger model.
+
+The next attempt does not get the conversation. It gets the original prompt
+plus a "Previous attempt" section: the failed agent's final report, the
+failed checks with their output, the diff so far and the changed files. In
+write mode the earlier changes stay in the working tree. The ledger lists
+every attempt and an `escalations` list (`from`, `to`, `failed`, `policy`,
+`tier`). The run's verification result is the last attempt's.
+
 ### Routing evaluation dataset
 
 `openroute eval check [FILE]` validates a JSON Lines file of real, anonymized

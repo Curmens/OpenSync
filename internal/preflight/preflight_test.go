@@ -123,11 +123,15 @@ func TestRecommendUsesCLIForAccounts(t *testing.T) {
 
 func TestRoutingConfigValidated(t *testing.T) {
 	for layer, want := range map[string]string{
-		`{"routing": {"preflight": {"enabled": "yes"}}}`:         "enabled must be true or false",
-		`{"routing": {"preflight": {"max_auto_confidence": 2}}}`: "from 0 to 1",
-		`{"routing": {"preflight": {"ambiguous_tier": "huge"}}}`: "ambiguous_tier must be one of",
-		`{"routing": {"models": {"claude": {"huge": "x"}}}}`:     "unknown tier 'huge'",
-		`{"routing": {"models": {"claude": {"cheap": ""}}}}`:     "must be a model name",
+		`{"routing": {"escalation": {"enabled": 1}}}`:              "escalation.enabled must be true or false",
+		`{"routing": {"escalation": {"max_attempts": 1.5}}}`:       "whole number from 0 to 5",
+		`{"routing": {"escalation": {"on_test_failure": "pray"}}}`: "on_test_failure must be one of",
+		`{"routing": {"max_tier": "huge"}}`:                        "max_tier must be one of",
+		`{"routing": {"preflight": {"enabled": "yes"}}}`:           "enabled must be true or false",
+		`{"routing": {"preflight": {"max_auto_confidence": 2}}}`:   "from 0 to 1",
+		`{"routing": {"preflight": {"ambiguous_tier": "huge"}}}`:   "ambiguous_tier must be one of",
+		`{"routing": {"models": {"claude": {"huge": "x"}}}}`:       "unknown tier 'huge'",
+		`{"routing": {"models": {"claude": {"cheap": ""}}}}`:       "must be a model name",
 	} {
 		v, _ := ojson.Decode([]byte(layer))
 		if _, err := config.Build(v.(*ojson.Object)); err == nil || !strings.Contains(err.Error(), want) {
