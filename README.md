@@ -156,7 +156,10 @@ open a page:
   Runs go through `openroute run`, so they're checked, routed and logged like
   scripted runs.
 - **History**: runs across projects or for one project, with totals, run
-  details and memory notes.
+  details and memory notes. A run's details show its verification checks
+  (with the output of any that failed), the `file:line` citations under its
+  EVIDENCE and whether each was found, and the files it changed. Runs whose
+  checks failed after a DONE show as UNVERIFIED and don't count as done.
 - **Accounts**: add, sign in, test and remove accounts. Sign-in runs the CLI's
   own login and shows its output; links open in your browser, a box sends a
   pasted code to it, and "Open in Terminal instead" is there for logins that
