@@ -473,6 +473,8 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 	if ev != nil {
 		entry.Set("evidence", ev.JSON())
 	}
+	entry.Set("routing", routingEntry(a, route))
+	entry.Set("context", contextEntry(len(text), len(knowledge), len(graphText), len(prompt)))
 	traceRun(telemetry.Run{Project: project.ID, Kind: a.kind, Mode: mode, BriefBytes: len(text), PromptBytes: len(prompt),
 		Start: runStart, Exit: code, Attempts: attempts, Evidence: ev, Report: report}, backends)
 	if report != nil {
@@ -490,6 +492,96 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 		errf("could not write the run ledger: %v", err)
 	}
 	return code, nil
+}
+
+// routingEntry is the ledger's record of how the route was chosen.
+func routingEntry(a runArgs, route []*ojson.Object) *ojson.Object {
+	o := ojson.NewObject()
+	selected := "route"
+	if a.backend != nil && *a.backend != "" {
+		selected = "user_backend"
+	} else if a.model != nil && *a.model != "" {
+		selected = "user_model"
+	}
+	o.Set("selected_by", selected)
+	steps := []any{}
+	for _, s := range route {
+		label := ojson.Str(s.Val("backend"))
+		if ojson.Truthy(s.Val("model")) {
+			label += ":" + ojson.Str(s.Val("model"))
+		}
+		steps = append(steps, label)
+	}
+	o.Set("route", steps)
+	return o
+}
+
+// contextEntry is the size of each part of the prompt, in bytes.
+func contextEntry(briefBytes, knowledgeBytes, graphBytes, promptBytes int) *ojson.Object {
+	o := ojson.NewObject()
+	o.Set("brief_bytes", briefBytes)
+	o.Set("knowledge_bytes", knowledgeBytes)
+	o.Set("graph_bytes", graphBytes)
+	o.Set("other_bytes", max(0, promptBytes-briefBytes-knowledgeBytes-graphBytes))
+	return o
+}
+
+// ledgerPaths is the runs.jsonl files for this project, or every project.
+func ledgerPaths(cwd string, all bool) ([]string, string, error) {
+	if all {
+		paths, _ := filepath.Glob(filepath.Join(projects.Dir(), "*", "runs.jsonl"))
+		sort.Strings(paths)
+		return paths, "all projects", nil
+	}
+	p, err := projects.Resolve(cwd, false)
+	if err != nil {
+		return nil, "", err
+	}
+	return []string{p.RunsPath()}, p.ID, nil
+}
+
+func cmdStatsRouting(cwd string, all, asJSON bool) (int, error) {
+	paths, scope, err := ledgerPaths(cwd, all)
+	if err != nil {
+		return 1, err
+	}
+	runs := ledger.Load(paths)
+	models := ledger.Routing(runs)
+	if asJSON {
+		o := ojson.NewObject()
+		o.Set("scope", scope)
+		o.Set("runs", len(runs))
+		list := []any{}
+		for _, m := range models {
+			list = append(list, m.JSON())
+		}
+		o.Set("models", list)
+		out("%s", ojson.MarshalIndent(o))
+		return 0, nil
+	}
+	if len(runs) == 0 {
+		out("no routed runs yet (%s)", scope)
+		return 0, nil
+	}
+	out("routing baseline: %d runs (%s)", len(runs), scope)
+	out("%-12s %-14s %5s %6s %8s %5s %5s %8s %10s %9s", "backend", "model", "runs", "done", "verified", "fb", "user", "avg s", "avg tok", "cost $")
+	for _, m := range models {
+		model := m.Model
+		if model == "" {
+			model = "(default)"
+		}
+		verified := "-"
+		if m.Verified > 0 {
+			verified = fmt.Sprintf("%d/%d", m.VerifiedPassed, m.Verified)
+		}
+		n := float64(m.Runs)
+		out("%-12s %-14s %5d %5.0f%% %8s %5d %5d %8.1f %10d %9.2f", m.Backend, model, m.Runs, 100*m.DoneRate(), verified,
+			m.Fallbacks, m.Overrides, m.Seconds/n, int64(m.Tokens/n), m.CostUSD)
+		if f := ledger.CountsText(m.FailureList()); f != "" {
+			out("%-12s   not done: %s", "", f)
+		}
+	}
+	return 0, nil
 }
 
 func cmdStats(cwd string, all bool) (int, error) {

@@ -728,6 +728,36 @@ queried but never rewritten. Any failure just skips the section. Disable with
 
 ## Stats and agent instructions
 
+### Routing baseline
+
+Each ledger line records how its route was picked. `routing.selected_by` is
+`route`, `user_backend` (`--backend`) or `user_model` (`--model`). The line
+also records the route steps and the prompt's size by part (`context`: brief,
+knowledge, graph and the rest). `openroute stats --routing` totals the runs
+per backend and model, for measuring routing changes against:
+
+```text
+routing baseline: 42 runs (github-com-me-app)
+backend      model           runs   done verified    fb  user    avg s    avg tok    cost $
+claude       sonnet            18    83%    12/14     2     3     95.2      41210      6.12
+               not done: unverified 2, budget 1
+```
+
+`--json` prints the same numbers for scripts, and `--all` covers every project.
+
+### Routing evaluation dataset
+
+`openroute eval check [FILE]` validates a JSON Lines file of real, anonymized
+briefs labelled with what they should get. By default the file is
+`routing-eval.jsonl` in the project's folder. Each line has an `id`, a `kind`
+and the `brief`, plus any of `complexity` / `risk` (low, medium, high), `tier`
+(cheap, medium, strong, strongest), `verification` (suite names), `outcome`
+(success, failure) and `notes`. The command reports problems by line number
+and counts each label. [`eval/routing-eval.example.jsonl`](eval/routing-eval.example.jsonl)
+shows the format with synthetic cases. Replace them with your own before
+relying on any score.
+
+
 ```powershell
 openroute stats         # runs, DONE rate, minutes, tokens by backend and kind (this project)
 openroute stats --all   # every project

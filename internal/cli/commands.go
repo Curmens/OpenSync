@@ -44,14 +44,22 @@ func (a *app) commands() []*cobra.Command {
 	}
 	configCmd.Flags().BoolVar(&defaults, "defaults", false, "print the built-in defaults instead")
 
-	var all bool
+	var all, routing, statsJSON bool
 	statsCmd := &cobra.Command{
 		Use: "stats", Short: "runs, outcomes and tokens per backend", Args: noArgs,
+		Long: "Totals of this project's routed runs (or every project's, with --all).\n\n" +
+			"--routing prints the routing baseline per backend and model: done rate, verification pass rate,\n" +
+			"failures, fallbacks, user overrides, time, tokens, cost and prompt size.",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if routing || statsJSON {
+				return a.do(func() (int, error) { return cmdStatsRouting(a.cwd(), all, statsJSON) })
+			}
 			return a.do(func() (int, error) { return cmdStats(a.cwd(), all) })
 		},
 	}
 	statsCmd.Flags().BoolVar(&all, "all", false, "all projects")
+	statsCmd.Flags().BoolVar(&routing, "routing", false, "the routing baseline per backend and model")
+	statsCmd.Flags().BoolVar(&statsJSON, "json", false, "print the routing baseline as JSON (implies --routing)")
 
 	projectCmd := &cobra.Command{
 		Use: "project [show|path|list]", Short: "show this project's id and knowledge folder",
@@ -144,6 +152,7 @@ func (a *app) commands() []*cobra.Command {
 		configCmd,
 		runCmd,
 		a.verifyCommand(),
+		a.evalCommand(),
 		statsCmd,
 		projectCmd,
 		rememberCmd,

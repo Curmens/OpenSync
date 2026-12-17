@@ -289,3 +289,51 @@ func TestRunSendsTrace(t *testing.T) {
 		t.Fatal("no trace was sent")
 	}
 }
+
+func TestRoutingLedgerAndStats(t *testing.T) {
+	e := setup(t)
+	e.setupBackends([]string{"a"}, map[string]any{"a": fakeBackend(t, "done", "")})
+	if code, _, errS := e.cli(str(goodBrief), "run", "code"); code != 0 {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	r := e.lastRun()
+	routing := r["routing"].(map[string]any)
+	ctx := r["context"].(map[string]any)
+	if routing["selected_by"] != "route" || jsonOf(routing["route"]) != `["a"]` || ctx["brief_bytes"] != float64(len(goodBrief)) {
+		t.Fatal(jsonOf(r))
+	}
+	if code, _, _ := e.cli(str(goodBrief), "run", "code", "--model", "big"); code != 0 {
+		t.Fatal(code)
+	}
+	if sel := e.lastRun()["routing"].(map[string]any)["selected_by"]; sel != "user_model" {
+		t.Fatal(sel)
+	}
+	_, out, _ := e.cli(nil, "stats", "--routing")
+	if !strings.Contains(out, "routing baseline: 2 runs") || !strings.Contains(out, "(default)") || !strings.Contains(out, "big") {
+		t.Fatal(out)
+	}
+	_, out, _ = e.cli(nil, "stats", "--json")
+	var rep map[string]any
+	if err := json.Unmarshal([]byte(out), &rep); err != nil || len(rep["models"].([]any)) != 2 {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestEvalCheck(t *testing.T) {
+	e := setup(t)
+	code, _, errS := e.cli(nil, "eval", "check")
+	if code != 2 || !strings.Contains(errS, "no routing dataset at") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	path := filepath.Join(e.work, "set.jsonl")
+	os.WriteFile(path, []byte(`{"id":"a","kind":"code","brief":"Task: x","tier":"cheap","complexity":"low"}`+"\n"), 0o644)
+	code, out, errS := e.cli(nil, "eval", "check", "set.jsonl")
+	if code != 0 || !strings.Contains(out, "1 cases") || !strings.Contains(out, "tier:       cheap 1") || !strings.Contains(out, "unlabelled: risk 1") {
+		t.Fatalf("code %d\n%s\n%s", code, out, errS)
+	}
+	os.WriteFile(path, []byte(`{"id":"a"}`+"\n"), 0o644)
+	code, _, errS = e.cli(nil, "eval", "check", path)
+	if code != 2 || !strings.Contains(errS, `"kind" is required`) {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+}

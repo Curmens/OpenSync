@@ -77,3 +77,33 @@ func TestFailureCounts(t *testing.T) {
 		t.Fatal(Result(runs[1]), Result(runs[5]))
 	}
 }
+
+func TestRouting(t *testing.T) {
+	var runs []*ojson.Object
+	for _, line := range []string{
+		`{"backend":"claude","model":"sonnet","outcome":"done","status":"DONE","seconds":10,"prompt_bytes":1000,"tokens":{"input":100,"output":50,"cost_usd":0.5},"verified":true,"fallbacks":[],"routing":{"selected_by":"route"},"evidence":{"changes":[{"path":"a"},{"path":"b","preexisting":true}]}}`,
+		`{"backend":"claude","model":"sonnet","outcome":"unverified","status":"DONE","seconds":20,"prompt_bytes":3000,"tokens":{"total":300},"verified":false,"fallbacks":["codex:unavailable"],"routing":{"selected_by":"user_model"},"failure":"unverified"}`,
+		`{"backend":"codex","model":null,"outcome":"unavailable","status":null,"seconds":1,"tokens":{},"failure":"quota"}`,
+		`{"kind":"broken"}`,
+	} {
+		v, _ := ojson.Decode([]byte(line))
+		runs = append(runs, v.(*ojson.Object))
+	}
+	models := Routing(runs)
+	if len(models) != 2 {
+		t.Fatalf("%+v", models)
+	}
+	s := models[0]
+	if s.Backend != "claude" || s.Model != "sonnet" || s.Runs != 2 || s.Done != 1 || s.Verified != 2 || s.VerifiedPassed != 1 ||
+		s.Fallbacks != 1 || s.Overrides != 1 || s.Tokens != 450 || s.CostUSD != 0.5 || s.FilesChanged != 1 || s.Failures["unverified"] != 1 {
+		t.Fatalf("%+v", s)
+	}
+	j := s.JSON()
+	if j.Val("done_rate") != 0.5 || j.Val("verified_rate") != 0.5 || j.Val("avg_prompt_bytes") != int64(2000) {
+		t.Fatal(ojson.Marshal(j))
+	}
+	c := models[1]
+	if c.Model != "" || c.VerifiedRate() != -1 || c.JSON().Val("verified_rate") != nil || c.Failures["quota"] != 1 {
+		t.Fatalf("%+v", c)
+	}
+}
