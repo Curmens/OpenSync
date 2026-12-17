@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"strings"
@@ -33,7 +34,23 @@ func (a *app) evalCommand() *cobra.Command {
 			return a.do(func() (int, error) { return cmdEvalCheck(a.cwd(), file) })
 		},
 	}
-	cmd.AddCommand(check)
+	var showAll bool
+	routing := &cobra.Command{
+		Use:   "routing [FILE]",
+		Short: "score preflight against the dataset's labels",
+		Long: "Run preflight on every case (no model is called) and compare its complexity, risk, tier\n" +
+			"and verification suites with the labels. Cases are sized against this project's files.",
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			file := ""
+			if len(args) == 1 {
+				file = args[0]
+			}
+			return a.do(func() (int, error) { return cmdEvalRouting(a.cwd(), file, showAll) })
+		},
+	}
+	routing.Flags().BoolVar(&showAll, "all", false, "list every case, not only the mismatches")
+	cmd.AddCommand(check, routing)
 	return cmd
 }
 
@@ -93,5 +110,96 @@ func cmdEvalCheck(cwd, file string) (int, error) {
 	if len(s.Unlabelled) > 0 {
 		out("  unlabelled: %s", evalset.Line(s.Unlabelled, []string{"complexity", "risk", "tier", "verification", "outcome"}))
 	}
+	return 0, nil
+}
+
+type labelScore struct{ right, labelled int }
+
+func (s labelScore) String() string {
+	if s.labelled == 0 {
+		return "no labels"
+	}
+	return fmt.Sprintf("%d/%d (%.0f%%)", s.right, s.labelled, 100*float64(s.right)/float64(s.labelled))
+}
+
+func sameSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, x := range a {
+		seen[x] = true
+	}
+	for _, x := range b {
+		if !seen[x] {
+			return false
+		}
+	}
+	return true
+}
+
+func cmdEvalRouting(cwd, file string, showAll bool) (int, error) {
+	cases, path, code := loadEval(cwd, file)
+	if code != 0 {
+		return code, nil
+	}
+	project, cfg, err := projectAndConfig(cwd, false)
+	if err != nil {
+		return 1, err
+	}
+	var cx, rk, tier, ver labelScore
+	under, over := 0, 0
+	tierIdx := map[string]int{}
+	for i, t := range evalset.Tiers {
+		tierIdx[t] = i
+	}
+	out("%s: %d cases", path, len(cases))
+	for _, c := range cases {
+		if !cfg.Obj("kinds").Has(c.Kind) {
+			out("  %-24s skipped: unknown kind '%s'", c.ID, c.Kind)
+			continue
+		}
+		r := preflightFor(project, cfg, cwd, c.Kind, c.Brief)
+		var wrong []string
+		check := func(s *labelScore, name, want, got string) {
+			if want == "" {
+				return
+			}
+			s.labelled++
+			if want == got {
+				s.right++
+			} else {
+				wrong = append(wrong, fmt.Sprintf("%s %s, want %s", name, got, want))
+			}
+		}
+		check(&cx, "complexity", c.Complexity, r.Complexity)
+		check(&rk, "risk", c.Risk, r.Risk)
+		check(&tier, "tier", c.Tier, r.Tier)
+		if c.Tier != "" && c.Tier != r.Tier {
+			if tierIdx[r.Tier] < tierIdx[c.Tier] {
+				under++
+			} else {
+				over++
+			}
+		}
+		if c.Verification != nil {
+			ver.labelled++
+			if sameSet(c.Verification, r.Verification) {
+				ver.right++
+			} else {
+				wrong = append(wrong, fmt.Sprintf("verification [%s], want [%s]", strings.Join(r.Verification, ", "), strings.Join(c.Verification, ", ")))
+			}
+		}
+		switch {
+		case len(wrong) > 0:
+			out("  %-24s MISS  %s", c.ID, strings.Join(wrong, "; "))
+		case showAll:
+			out("  %-24s ok    %s/%s -> %s (%.2f)", c.ID, r.Complexity, r.Risk, r.Tier, r.Confidence)
+		}
+	}
+	out("complexity:   %s", cx)
+	out("risk:         %s", rk)
+	out("tier:         %s; %d too cheap, %d too strong", tier, under, over)
+	out("verification: %s", ver)
 	return 0, nil
 }

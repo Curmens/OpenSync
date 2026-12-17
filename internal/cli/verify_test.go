@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"openrouting/internal/projects"
 	"openrouting/internal/runner"
 )
 
@@ -335,5 +336,48 @@ func TestEvalCheck(t *testing.T) {
 	code, _, errS = e.cli(nil, "eval", "check", path)
 	if code != 2 || !strings.Contains(errS, `"kind" is required`) {
 		t.Fatalf("code %d\n%s", code, errS)
+	}
+}
+
+func TestPreflightCommand(t *testing.T) {
+	e := setup(t)
+	e.setupBackends([]string{"a"}, map[string]any{"a": fakeBackend(t, "done", "")})
+	os.WriteFile(filepath.Join(e.work, "auth.go"), []byte("package x\n"), 0o644)
+	brief := "Task: rotate the session token handling in auth.go\nDone when: tests pass\nBudget: 2\nEvidence required: test output\n"
+	code, out, errS := e.cli(str(brief), "preflight", "code", "--json")
+	if code != 0 {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	var r map[string]any
+	if err := json.Unmarshal([]byte(out), &r); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if r["risk"] == "low" || r["recommended_backend"] != "a" || jsonOf(r["signals"].(map[string]any)["referenced_files"]) != `["auth.go"]` {
+		t.Fatal(out)
+	}
+	code, out, _ = e.cli(str(brief), "preflight", "code")
+	if code != 0 || !strings.Contains(out, "security-sensitive") || !strings.Contains(out, "estimated tokens") {
+		t.Fatal(out)
+	}
+	if code, _, errS := e.cli(str(brief), "preflight", "nope"); code != 2 || !strings.Contains(errS, "unknown kind") {
+		t.Fatal(errS)
+	}
+	// Nothing is logged: preflight runs no backend.
+	p, _ := projects.Resolve(e.work, false)
+	if _, err := os.Stat(p.RunsPath()); err == nil {
+		t.Fatal("preflight must not write the ledger")
+	}
+}
+
+func TestEvalRouting(t *testing.T) {
+	e := setup(t)
+	e.setupBackends([]string{"a"}, map[string]any{"a": fakeBackend(t, "done", "")})
+	path := filepath.Join(e.work, "set.jsonl")
+	os.WriteFile(path, []byte(`{"id":"small","kind":"code","brief":"Task: fix a typo","complexity":"low","tier":"strongest"}`+"\n"+
+		`{"id":"other","kind":"docs","brief":"Task: x"}`+"\n"), 0o644)
+	code, out, errS := e.cli(nil, "eval", "routing", "set.jsonl")
+	if code != 0 || !strings.Contains(out, "small") || !strings.Contains(out, "MISS") || !strings.Contains(out, "skipped: unknown kind 'docs'") ||
+		!strings.Contains(out, "complexity:   1/1") || !strings.Contains(out, "1 too cheap") {
+		t.Fatalf("code %d\n%s\n%s", code, out, errS)
 	}
 }

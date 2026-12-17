@@ -745,6 +745,46 @@ claude       sonnet            18    83%    12/14     2     3     95.2      4121
 
 `--json` prints the same numbers for scripts, and `--all` covers every project.
 
+### Preflight
+
+`openroute preflight KIND [BRIEF]` sizes a brief before anything runs. It
+calls no model and changes nothing. It reads only local evidence:
+
+- the brief's size and the files and folders it names (checked against the project)
+- the packages those files are in, and whether tests sit next to them
+- the working tree's current diff
+- words that point to security-sensitive work (auth, tokens, secrets, payments and so on)
+- words that point to work that can lose data (delete, drop, migrate and so on)
+- words that point to broad work (refactor, architecture, concurrency) or to small fixes (typo, rename)
+- the kind's verification suites
+- how often this kind's earlier runs in this project failed to end done
+
+It prints a complexity and a risk (low, medium or high), a model tier (cheap,
+medium, strong or strongest) with the route's backend and model for that tier,
+a confidence, a rough token budget, the verification suites to run (a
+`security` suite is added for security-sensitive work), and the reasons.
+`--json` prints all of it, including the raw signals.
+
+```text
+code: complexity high, risk medium -> strong tier: claude (opus), confidence 0.85
+estimated tokens: about 66387
+reasons:
+  - crosses 4 packages
+  - asks for broad work (refactor)
+  - touches security-sensitive code (auth, session)
+```
+
+Tiers map to models per backend or CLI under `routing.models`. The defaults
+are haiku, sonnet, opus and opus for claude, and the `chat.tiers` models for
+codex. Accounts that `extends` a CLI use that CLI's map. When the confidence is
+below `routing.preflight.max_auto_confidence` (0.85), the tier is raised to at
+least `routing.preflight.ambiguous_tier` (medium).
+
+`openroute eval routing [FILE]` runs preflight on every case in the dataset
+below and scores complexity, risk, tier (too cheap or too strong) and
+verification suites against the labels. `--all` lists the cases that matched
+too.
+
 ### Routing evaluation dataset
 
 `openroute eval check [FILE]` validates a JSON Lines file of real, anonymized

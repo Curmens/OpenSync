@@ -153,6 +153,7 @@ func (a *app) commands() []*cobra.Command {
 		runCmd,
 		a.verifyCommand(),
 		a.evalCommand(),
+		a.preflightCommand(),
 		statsCmd,
 		projectCmd,
 		rememberCmd,
