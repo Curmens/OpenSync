@@ -222,6 +222,9 @@ func Validate(cfg *ojson.Object) error {
 			}
 		}
 	}
+	if err := validateKindVerify(cfg); err != nil {
+		return err
+	}
 	for _, name := range backends.Keys() {
 		b := backends.Obj(name)
 		if !ojson.Truthy(b.Val("command")) {
@@ -239,6 +242,35 @@ func Validate(cfg *ojson.Object) error {
 		}
 	}
 	return validateVerification(cfg)
+}
+
+// validateKindVerify checks each kind's "verify": true (every suite), false,
+// or a list of suite names that exist under verification.suites.
+func validateKindVerify(cfg *ojson.Object) error {
+	kinds := cfg.Obj("kinds")
+	suites := cfg.Obj("verification").Obj("suites")
+	for _, name := range kinds.Keys() {
+		raw, has := kinds.Obj(name).Get("verify")
+		if !has || raw == nil {
+			continue
+		}
+		switch v := raw.(type) {
+		case bool:
+		case []any:
+			for _, s := range v {
+				sn, ok := s.(string)
+				if !ok {
+					return &Error{fmt.Sprintf("kind '%s': verify must list suite names", name)}
+				}
+				if !suites.Has(sn) {
+					return &Error{fmt.Sprintf("kind '%s': verify names unknown suite '%s' (add it under verification.suites)", name, sn)}
+				}
+			}
+		default:
+			return &Error{fmt.Sprintf("kind '%s': verify must be true, false or a list of suite names", name)}
+		}
+	}
+	return nil
 }
 
 // validateVerification checks the verification block (see package verify):

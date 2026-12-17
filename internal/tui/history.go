@@ -126,10 +126,7 @@ func (m *Model) viewHistory() string {
 		rows = nil
 		var ok []bool
 		for _, r := range runs[first:last] {
-			result := ojson.Str(r.Val("outcome"))
-			if r.Val("status") != nil {
-				result = ojson.Str(r.Val("status"))
-			}
+			result := ledger.Result(r)
 			var fb []string
 			for _, f := range r.List("fallbacks") {
 				fb = append(fb, ojson.Str(f))
@@ -137,7 +134,7 @@ func (m *Model) viewHistory() string {
 			secs, _ := ledger.Number(r.Val("seconds"))
 			rows = append(rows, []string{shortTime(ojson.Str(r.Val("time"))), orDash(r.Val("kind")), orDash(r.Val("backend")),
 				orDash(r.Val("model")), result, orDash(r.Val("exit")), fmt.Sprintf("%.1f", secs), strings.Join(fb, " ")})
-			ok = append(ok, r.Val("status") == "DONE")
+			ok = append(ok, ledger.IsDone(r))
 		}
 		b.WriteString("\n" + sBold.Render("Recent runs") + sDim.Render(fmt.Sprintf("  %d-%d of %d, newest first", first+1, last, len(runs))) + "\n")
 		color := func(r, c int, s string) string {

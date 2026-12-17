@@ -35,6 +35,7 @@ const (
 	ExitUsage          = 2
 	ExitNoStatus       = 3
 	ExitAllUnavailable = 4
+	ExitUnverified     = 5 // the backend reported DONE but a verification check failed
 	ExitTimeout        = 124
 	ExitInterrupted    = 130
 )

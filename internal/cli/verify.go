@@ -10,7 +10,9 @@ import (
 
 	"openrouting/internal/config"
 	"openrouting/internal/ojson"
+	"openrouting/internal/projects"
 	"openrouting/internal/py"
+	"openrouting/internal/runner"
 	"openrouting/internal/verify"
 )
 
@@ -132,4 +134,35 @@ func verifyDoctorLine(cfg *ojson.Object) string {
 		return "[skip] verification: no suites configured (see `openroute verify --help`)"
 	}
 	return fmt.Sprintf("[ ok ] verification suites: %s", strings.Join(suites, ", "))
+}
+
+// gate runs the kind's checks after a backend reported DONE. When one fails,
+// the attempt becomes "unverified" and the run exits ExitUnverified, so the
+// agent's DONE does not stand on its own word.
+func gate(checks []verify.Check, project *projects.Project, cwd string, cfg *ojson.Object,
+	last *runner.Attempt, code int) (*verify.Report, int) {
+	root := project.Root
+	if root == "" {
+		root = cwd
+	}
+	errf("verifying DONE with %d checks", len(checks))
+	rep := verify.Run(checks, root, verify.Settings(cfg), func(c verify.Check, r *verify.Result) {
+		if r != nil {
+			errf("%s", verify.Describe(*r))
+		}
+	})
+	if rep.Passed {
+		errf("verification passed: %d of %d checks in %ss", len(rep.Checks), len(rep.Checks), py.FloatRepr(rep.Seconds))
+		return rep, code
+	}
+	failed := rep.Failed()
+	for _, f := range failed {
+		if f.Output != "" {
+			errf("output of %s:\n%s", f.Command, verify.Tail(f.Output, verify.LedgerOutputBytes))
+		}
+	}
+	last.Outcome = "unverified"
+	last.Reason = fmt.Sprintf("reported DONE, but %d of %d verification checks failed", len(failed), len(rep.Checks))
+	errf("%s; the run is not done (exit %d)", last.Reason, runner.ExitUnverified)
+	return rep, runner.ExitUnverified
 }

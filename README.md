@@ -315,6 +315,7 @@ process group on POSIX). A run started from inside a routed run is refused
 | 2 | usage error, bad brief, bad config, or nested run |
 | 3 | backend ended without a `STATUS:` line |
 | 4 | no backend in the route was available |
+| 5 | the backend reported DONE, but a verification check failed |
 | 124 | TTL reached |
 | 130 | interrupted |
 | other | the backend's own non-zero exit code |
@@ -358,7 +359,28 @@ openroute verify --ttl 120       # a shorter limit per check
 ```
 
 Exit codes: 0 when every check passed, 1 when one failed, 2 when no suites are
-configured or the config is wrong. `openroute doctor` lists the configured
+configured or the config is wrong.
+
+### Verification gate
+
+A kind's `verify` makes its runs earn their DONE: `true` runs every suite, a
+list runs the named ones.
+
+```json
+"kinds": {
+  "code":  { "verify": ["code"] },
+  "debug": { "verify": true }
+}
+```
+
+The prompt then lists the checks and asks the agent to run them before it
+reports DONE. When the backend reports `STATUS: DONE`, openroute runs the
+checks itself. If every check passes, the run is done. If one fails, the run's
+outcome becomes `unverified` and `openroute run` exits 5. The ledger keeps the
+check results (failed checks keep the end of their output), `stats` doesn't
+count the run as DONE, and History shows it as UNVERIFIED. A BLOCKED or
+BUDGET_EXHAUSTED report, or a run with no report, is left as it is. `--no-verify`
+skips the checks for one run, and `--dry-run` shows which ones would run. `openroute doctor` lists the configured
 suites. Semgrep isn't installed with openroute; add a security suite only where
 it is.
 

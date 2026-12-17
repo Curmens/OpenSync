@@ -114,6 +114,44 @@ func Suites(cfg *ojson.Object) []string {
 	return names
 }
 
+// KindSuites is the suites a kind's "verify" names: every suite for true,
+// the listed ones for a list, none when it is missing or false.
+func KindSuites(cfg, kind *ojson.Object) []string {
+	switch v := kind.Val("verify").(type) {
+	case bool:
+		if v {
+			return Suites(cfg)
+		}
+	case []any:
+		var names []string
+		for _, s := range v {
+			if name, ok := s.(string); ok {
+				names = append(names, name)
+			}
+		}
+		return names
+	}
+	return nil
+}
+
+// LedgerOutputBytes caps the output a failed check keeps in the run ledger.
+const LedgerOutputBytes = 1000
+
+// LedgerJSON is the report for a runs.jsonl line: like JSON, but only failed
+// checks keep their output, cut to LedgerOutputBytes.
+func (r *Report) LedgerJSON() *ojson.Object {
+	o := r.JSON()
+	for i, c := range o.List("checks") {
+		co := c.(*ojson.Object)
+		if r.Checks[i].Passed {
+			co.Delete("output")
+		} else {
+			co.Set("output", Tail(r.Checks[i].Output, LedgerOutputBytes))
+		}
+	}
+	return o
+}
+
 // Plan turns suite names into checks, in the given order; no names means every suite.
 func Plan(cfg *ojson.Object, names []string) ([]Check, error) {
 	suites := cfg.Obj("verification").Obj("suites")
