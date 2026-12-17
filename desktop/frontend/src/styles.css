@@ -1466,6 +1466,9 @@ button.accounts-danger:not(:disabled) { border-color: var(--bad); color: var(--b
 .chat-folder, .chat-start-status { color: var(--text-2); }
 .chat-folder svg { flex: none; }
 .chat-action-error { margin: 0 0 8px; color: var(--bad); font-size: 12px; overflow-wrap: anywhere; }
+.chat-failover { margin: 0 0 8px; font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.chat-failover-pending { color: var(--warn); }
+.chat-failover button { font-size: 12px; }
 
 .composer-card {
   padding: 10px 10px 8px 12px;
