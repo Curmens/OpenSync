@@ -1,0 +1,135 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"openrouting/internal/config"
+	"openrouting/internal/ojson"
+	"openrouting/internal/py"
+	"openrouting/internal/verify"
+)
+
+// Exit codes of `openroute verify`.
+const (
+	ExitVerifyFailed = 1
+)
+
+type verifyArgs struct {
+	suites  []string
+	jsonOut bool
+	ttl     int
+}
+
+func (a *app) verifyCommand() *cobra.Command {
+	var va verifyArgs
+	cmd := &cobra.Command{
+		Use:   "verify [SUITE...]",
+		Short: "run the project's verification checks and report the evidence",
+		Long: "Run the checks listed under verification.suites in the config, in the project's root\n" +
+			"folder, and report each check's result and the files changed in the working tree.\n\n" +
+			"With no SUITE, every suite runs. A string check runs through the shell; a list runs as is.\n" +
+			"Example config:\n\n" +
+			"  \"verification\": {\"suites\": {\"code\": [\"go test ./...\", \"go vet ./...\"]}}\n\n" +
+			"Exit codes: 0 every check passed, 1 a check failed, 2 no suites configured or bad config.",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			va.suites = args
+			return a.do(func() (int, error) { return cmdVerify(a.cwd(), va) })
+		},
+	}
+	f := cmd.Flags()
+	f.BoolVar(&va.jsonOut, "json", false, "print the report as JSON")
+	f.IntVar(&va.ttl, "ttl", 0, "time limit per check in seconds (default: verification.ttl_seconds)")
+	return cmd
+}
+
+func cmdVerify(cwd string, va verifyArgs) (int, error) {
+	if abs, err := filepath.Abs(cwd); err == nil {
+		cwd = abs
+	}
+	project, cfg, err := projectAndConfig(cwd, false)
+	if err != nil {
+		var ce *config.Error
+		if errors.As(err, &ce) {
+			errf("%s", ce.Msg)
+			return 2, nil
+		}
+		return 1, err
+	}
+	if len(verify.Suites(cfg)) == 0 {
+		errf("no verification suites configured; add some to the config, e.g.\n" +
+			"  \"verification\": {\"suites\": {\"code\": [\"go test ./...\", \"go vet ./...\"]}}\n" +
+			"(global: " + config.GlobalPath() + ", this project: " + project.ConfigPath() + ")")
+		return 2, nil
+	}
+	checks, err := verify.Plan(cfg, va.suites)
+	if err != nil {
+		errf("%s", err)
+		return 2, nil
+	}
+	settings := verify.Settings(cfg)
+	if va.ttl > 0 {
+		settings.TTL = va.ttl
+	}
+	root := project.Root
+	if root == "" {
+		root = cwd
+	}
+	progress := func(c verify.Check, r *verify.Result) {
+		if r == nil {
+			errf("verify [%s] %s", c.Suite, c.Command)
+		}
+	}
+	rep := verify.Run(checks, root, settings, progress)
+	if va.jsonOut {
+		out("%s", ojson.MarshalIndent(rep.JSON()))
+	} else {
+		printReport(rep)
+	}
+	if rep.Passed {
+		return 0, nil
+	}
+	return ExitVerifyFailed, nil
+}
+
+func printReport(rep *verify.Report) {
+	for _, c := range rep.Checks {
+		out("%s", verify.Describe(c))
+		if !c.Passed && c.Output != "" {
+			for _, line := range strings.Split(c.Output, "\n") {
+				out("      %s", strings.TrimRight(line, "\r"))
+			}
+		}
+	}
+	switch {
+	case !rep.GitOK:
+		out("changed files: unknown (git status failed)")
+	case len(rep.Changed) == 0:
+		out("changed files: none")
+	default:
+		out("changed files (%d):", len(rep.Changed))
+		for _, c := range rep.Changed {
+			out("  %s %s", c.Status, c.Path)
+		}
+	}
+	failed := len(rep.Failed())
+	verdict := "PASSED"
+	if failed > 0 {
+		verdict = "FAILED"
+	}
+	out("verification %s: %d of %d checks passed in %ss", verdict, len(rep.Checks)-failed, len(rep.Checks),
+		py.FloatRepr(rep.Seconds))
+}
+
+// verifyDoctorLine is the doctor's line about verification.
+func verifyDoctorLine(cfg *ojson.Object) string {
+	suites := verify.Suites(cfg)
+	if len(suites) == 0 {
+		return "[skip] verification: no suites configured (see `openroute verify --help`)"
+	}
+	return fmt.Sprintf("[ ok ] verification suites: %s", strings.Join(suites, ", "))
+}

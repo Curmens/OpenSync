@@ -141,6 +141,7 @@ func (a *app) commands() []*cobra.Command {
 		simple("kinds", "list task kinds and their routes", cmdKinds),
 		configCmd,
 		runCmd,
+		a.verifyCommand(),
 		statsCmd,
 		projectCmd,
 		rememberCmd,

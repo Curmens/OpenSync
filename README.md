@@ -319,6 +319,49 @@ process group on POSIX). A run started from inside a routed run is refused
 | 130 | interrupted |
 | other | the backend's own non-zero exit code |
 
+## Verification
+
+`openroute verify` runs the checks you configure for a project (tests, type
+checker, linter, security scanner) and reports machine-checked evidence: each
+check's result, how long it took, the end of its output when it failed, and
+the files changed in the working tree. The model proposes; these checks, which
+don't depend on any model, decide whether the work holds up.
+
+Add suites to the global config or a project's `config.json`:
+
+```json
+{
+  "verification": {
+    "ttl_seconds": 600,
+    "output_bytes": 4000,
+    "suites": {
+      "code": ["go test ./...", "go vet ./..."],
+      "web": ["npm test", "npm run lint"],
+      "security": [["semgrep", "scan", "--config", "auto", "--error"]]
+    }
+  }
+}
+```
+
+A string check runs through the shell (`/bin/sh -c`, or `cmd /c` on Windows);
+a list runs as is, with no shell. Checks run one after another in the project's
+root folder, and every check runs even after one fails. `ttl_seconds` limits
+each check (the whole process tree is killed when it runs out), and
+`output_bytes` limits how much output a check keeps. Suites merge across config
+layers by name, so a project can add a suite or replace one.
+
+```sh
+openroute verify                 # every suite
+openroute verify code security   # only these
+openroute verify --json          # the report as JSON
+openroute verify --ttl 120       # a shorter limit per check
+```
+
+Exit codes: 0 when every check passed, 1 when one failed, 2 when no suites are
+configured or the config is wrong. `openroute doctor` lists the configured
+suites. Semgrep isn't installed with openroute; add a security suite only where
+it is.
+
 ## Configuration
 
 Layers, later wins: built-in defaults (`openroute config --defaults`) <

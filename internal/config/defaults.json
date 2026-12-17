@@ -10,6 +10,11 @@
     "enabled": true,
     "budget": 800
   },
+  "verification": {
+    "ttl_seconds": 600,
+    "output_bytes": 4000,
+    "suites": {}
+  },
   "chat": {
     "budget": 300000,
     "context_window": 200000,

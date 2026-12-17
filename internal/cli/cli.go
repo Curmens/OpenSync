@@ -229,6 +229,7 @@ func cmdDoctor(cwd string) (int, error) {
 			out("[skip] graphify not installed: architect briefs go without graph context (pip install graphifyy)")
 		}
 	}
+	out("%s", verifyDoctorLine(cfg))
 	out("note: login and quota are only checked when a run starts; a backend that is out of quota falls back to the next one in the route.")
 	if ok {
 		return 0, nil
