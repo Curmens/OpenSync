@@ -356,6 +356,7 @@ process group on POSIX). A run started from inside a routed run is refused
 | 3 | backend ended without a `STATUS:` line |
 | 4 | no backend in the route was available |
 | 5 | the backend reported DONE, but a verification check failed |
+| 6 | the organization policy did not allow the run (see [Policy](#policy)) |
 | 124 | TTL reached |
 | 130 | interrupted |
 | other | the backend's own non-zero exit code |
@@ -474,6 +475,61 @@ timeout) apply, and `OTEL_SDK_DISABLED=true` turns tracing off.
 Spans never carry the brief, prompt, reply or check output. If the collector
 can't be reached, openroute prints a warning and the run's result doesn't
 change.
+
+## Policy
+
+An organization can guard every routed run with a policy file:
+`OPENROUTING_POLICY`, or `policy.json` in the openroute home. It sits outside
+the layered config, so a project's config cannot loosen it. A broken policy
+file refuses every run instead of being ignored. Before anything executes,
+`openroute run` gets a decision. Unknown fields are rejected, and every field
+is optional:
+
+```json
+{
+  "backends": ["claude", "codex"],
+  "models": ["claude:sonnet", "claude:haiku", "codex:*"],
+  "max_tier": "strong",
+  "budget": {"daily_cost_usd": 50, "max_prompt_bytes": 200000},
+  "projects": {"allow": ["github-com-acme-app", "C:/work/*"], "write": ["github-com-acme-app"]},
+  "approval": {"write": false, "risk": ["high"]},
+  "secrets": "redact",
+  "pii": false,
+  "audit": {"path": ""},
+  "retention": {"ledger_days": 90}
+}
+```
+
+- **Backends and models** are allowlists. Route steps outside them are
+  skipped, and the run is refused when no step is left. Escalation and the
+  classifier respect them too.
+- **`max_tier`** caps dynamic routing and escalation. A stricter
+  `routing.max_tier` in the config still applies.
+- **Budget**: a run is refused once today's runs, across every project's
+  ledger, have cost `daily_cost_usd`, or when the prompt is larger than
+  `max_prompt_bytes`.
+- **Projects**: `allow` limits which projects may run at all, and `write`
+  limits which may run kinds that edit files. Each entry is a project id or a
+  glob on the project root.
+- **Approval**: write-mode runs, or runs that preflight rates at the listed
+  risk levels, need a person to pass `--approve`.
+- **Secrets and PII**: `redact` replaces private keys, cloud and API tokens and
+  password assignments in the prompt, including an escalation's prompt, with
+  `[REDACTED ...]`. With `pii`, email addresses and phone numbers are replaced
+  as well. `block` refuses a prompt that contains any of them.
+- **Audit**: one JSON line per decision goes to `audit.jsonl` in the home, or
+  to `audit.path` (set it to `"off"` to disable). Each line records the time,
+  project, kind, mode, risk, route, allow or deny with the reasons, skipped
+  steps, what was redacted, whether it was approved, and whether it was a dry
+  run. The prompt is never logged. A run that cannot write its audit line is
+  refused.
+- **Retention**: after each run, ledger lines older than `ledger_days` are
+  dropped.
+
+The ledger's `policy` field records the decision for each run.
+`openroute stats --routing` gives the analytics, `openroute policy show`
+prints the policy in effect, and `openroute doctor` names it. Chats in the
+desktop app are not covered yet.
 
 ## Configuration
 

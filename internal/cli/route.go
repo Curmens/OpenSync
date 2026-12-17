@@ -2,6 +2,7 @@ package cli
 
 import (
 	"openrouting/internal/ojson"
+	"openrouting/internal/policy"
 	"openrouting/internal/preflight"
 	"openrouting/internal/projects"
 )
@@ -48,7 +49,8 @@ func capTier(cfg *ojson.Object, tier string) (string, bool) {
 // and, when dynamic routing is on, swaps each step's model for the one
 // routing.models gives its backend at the preflight tier. A step whose
 // backend has no model for the tier keeps its own model.
-func decideRoute(a runArgs, project *projects.Project, cfg *ojson.Object, cwd, text string, route []*ojson.Object) routeDecision {
+func decideRoute(a runArgs, project *projects.Project, cfg *ojson.Object, cwd, text string, route []*ojson.Object,
+	pol *policy.Policy) routeDecision {
 	d := routeDecision{route: route, static: route}
 	if !preflightOn(a, cfg) {
 		return d
@@ -57,7 +59,12 @@ func decideRoute(a runArgs, project *projects.Project, cfg *ojson.Object, cwd, t
 	d.pf = &pf
 	d.tier = pf.Tier
 	if classifierOn(cfg, &pf) {
-		d.cls = runClassifier(cfg, a.kind, text, cwd, &pf)
+		if b, m := classifierTarget(cfg, a.kind); pol.StepAllowed(b, m) != "" {
+			d.cls = &classifierResult{ran: false, backend: b, model: m, outcome: "unavailable", tier: pf.Tier,
+				detail: "the policy does not allow it: " + pol.StepAllowed(b, m)}
+		} else {
+			d.cls = runClassifier(cfg, a.kind, text, cwd, &pf)
+		}
 		msg := classifierReason(d.cls, pf.Tier)
 		errf("%s", msg)
 		d.why = append(d.why, msg)
