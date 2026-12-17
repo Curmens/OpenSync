@@ -141,6 +141,18 @@ open a page:
   sessions with their tokens. Model costs are relative weights you can change
   under `chat.tiers` in the config.
 
+- **Chat failover**: with `chat.failover.enabled` and an ordered
+  `chat.failover.accounts` list, a chat turn that fails because its account
+  hit a limit or lost its sign-in (the account's `limit_patterns`) is taken
+  over by the next account in the list, which can use the other CLI. The new
+  account starts a fresh session. It gets the last turns of the chat, built
+  locally with no model call, plus the message to answer, and the chat shows
+  who took over and why. A read-only chat hands over on its own. An edit chat
+  hands over on its own only when the failed turn changed no files: its
+  before and after snapshots must match. Otherwise the chat waits until you
+  press **Let it take over**. The app refuses that too if the files changed
+  again since the failure. An account is not tried twice for the same message.
+
 - **Usage**: tokens used per day by Claude Code and Codex, read from the
   session logs of every account folder (`~/.claude`, `~/.codex`, and the login
   folders of your extra accounts). A heatmap shows the last year; hover over or

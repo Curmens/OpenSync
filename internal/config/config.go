@@ -228,6 +228,9 @@ func Validate(cfg *ojson.Object) error {
 	if err := validateRouting(cfg); err != nil {
 		return err
 	}
+	if err := validateChatFailover(cfg); err != nil {
+		return err
+	}
 	if raw, has := cfg.Get("evidence"); has {
 		ev, ok := raw.(*ojson.Object)
 		if !ok {
@@ -256,6 +259,40 @@ func Validate(cfg *ojson.Object) error {
 		}
 	}
 	return validateVerification(cfg)
+}
+
+// validateChatFailover checks chat.failover: enabled and an account list.
+func validateChatFailover(cfg *ojson.Object) error {
+	raw, has := cfg.Obj("chat").Get("failover")
+	if !has {
+		return nil
+	}
+	f, ok := raw.(*ojson.Object)
+	if !ok {
+		return &Error{"chat.failover must be an object"}
+	}
+	if v, has := f.Get("enabled"); has {
+		if _, isBool := v.(bool); !isBool {
+			return &Error{"chat.failover.enabled must be true or false"}
+		}
+	}
+	if v, has := f.Get("accounts"); has {
+		list, ok := v.([]any)
+		if !ok {
+			return &Error{"chat.failover.accounts must be a list of account names"}
+		}
+		backends := cfg.Obj("backends")
+		for _, item := range list {
+			name, ok := item.(string)
+			if !ok || name == "" {
+				return &Error{"chat.failover.accounts must be a list of account names"}
+			}
+			if !backends.Has(name) {
+				return &Error{fmt.Sprintf("chat.failover.accounts: unknown account '%s'", name)}
+			}
+		}
+	}
+	return nil
 }
 
 // RoutingTiers are the model tiers routing uses, cheapest first.
