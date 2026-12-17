@@ -2,6 +2,8 @@ package cli
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -191,6 +193,54 @@ func TestKindVerifyValidated(t *testing.T) {
 	e.setupGate("done", "yes", map[string]any{"ok": []any{"exit 0"}})
 	code, _, errS = e.cli(str(goodBrief), "run", "code")
 	if code != 2 || !strings.Contains(errS, "verify must be true, false or a list") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+}
+
+func (e *env) setupCite(cites string, extra map[string]any) {
+	b := fakeBackend(e.t, "cite", "")
+	b["env"] = map[string]any{"FAKE_CITES": cites}
+	cfg := map[string]any{
+		"backends": map[string]any{"a": b},
+		"kinds":    map[string]any{"code": map[string]any{"mode": "write", "route": []any{map[string]any{"backend": "a"}}, "graph": false}},
+	}
+	for k, v := range extra {
+		cfg[k] = v
+	}
+	e.writeGlobal(cfg)
+}
+
+func TestEvidenceRecorded(t *testing.T) {
+	e := setup(t)
+	os.WriteFile(filepath.Join(e.work, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644)
+	e.setupCite("main.go:3 and missing.go:9", nil)
+	code, _, errS := e.cli(str(goodBrief), "run", "code")
+	if code != 0 {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	if !strings.Contains(errS, "evidence: 2 citations, 1 not found") || !strings.Contains(errS, "citation missing.go:9: no such file") {
+		t.Fatal(errS)
+	}
+	ev := e.lastRun()["evidence"].(map[string]any)
+	cites := ev["citations"].([]any)
+	if ev["bad_citations"] != float64(1) || len(cites) != 2 || cites[0].(map[string]any)["ok"] != true {
+		t.Fatal(jsonOf(ev))
+	}
+}
+
+func TestEvidenceStrict(t *testing.T) {
+	e := setup(t)
+	e.setupCite("missing.go:9", map[string]any{"evidence": map[string]any{"strict": true}})
+	code, _, errS := e.cli(str(goodBrief), "run", "code")
+	if code != runner.ExitUnverified || !strings.Contains(errS, "1 of 1 evidence citations do not exist") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	if r := e.lastRun(); r["outcome"] != "unverified" {
+		t.Fatal(jsonOf(r))
+	}
+	e.setupCite("missing.go:9", map[string]any{"evidence": map[string]any{"strict": "yes"}})
+	code, _, errS = e.cli(str(goodBrief), "run", "code")
+	if code != 2 || !strings.Contains(errS, "evidence.strict must be true or false") {
 		t.Fatalf("code %d\n%s", code, errS)
 	}
 }

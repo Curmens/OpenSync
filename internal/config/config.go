@@ -225,6 +225,17 @@ func Validate(cfg *ojson.Object) error {
 	if err := validateKindVerify(cfg); err != nil {
 		return err
 	}
+	if raw, has := cfg.Get("evidence"); has {
+		ev, ok := raw.(*ojson.Object)
+		if !ok {
+			return &Error{"evidence must be an object"}
+		}
+		if s, has := ev.Get("strict"); has {
+			if _, isBool := s.(bool); !isBool {
+				return &Error{"evidence.strict must be true or false"}
+			}
+		}
+	}
 	for _, name := range backends.Keys() {
 		b := backends.Obj(name)
 		if !ojson.Truthy(b.Val("command")) {

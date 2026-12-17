@@ -384,6 +384,28 @@ skips the checks for one run, and `--dry-run` shows which ones would run. `openr
 suites. Semgrep isn't installed with openroute; add a security suite only where
 it is.
 
+### Evidence
+
+Every report ends with an `EVIDENCE:` line, and the prompt asks the agent to
+cite files as `path:line` (or `path:start-end`) from the project root. After a
+run that ends with a report, openroute reads the citations under `EVIDENCE:`
+and checks each one against the project. The file has to exist inside the
+project and have that many lines. For write kinds it also records what the run
+changed: each file's git status and added and removed lines. Files that were
+already changed before the run are marked `preexisting` and left out of the
+totals.
+
+```text
+openroute: evidence: 3 citations, 1 not found; 2 files changed (+18 -4)
+openroute:   citation internal/runner/runer.go:679: no such file
+```
+
+The ledger keeps all of it under `evidence`. By default a bad citation is only
+a warning. With `"evidence": {"strict": true}`, a DONE whose citations don't
+all hold becomes `unverified` and exits 5, just like a failed check. A citation
+only shows that a line exists. It doesn't show that the line says what the
+agent claims.
+
 ## Configuration
 
 Layers, later wins: built-in defaults (`openroute config --defaults`) <

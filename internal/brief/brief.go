@@ -31,7 +31,7 @@ Rules for this run:
 
 End with exactly this report:
 STATUS: DONE | BLOCKED | BUDGET_EXHAUSTED
-EVIDENCE: the outputs, diffs or file:line citations named in 'Evidence required'
+EVIDENCE: the outputs, diffs or file:line citations named in 'Evidence required' (cite files as path:line from the project root; openroute checks that each one exists)
 ASSUMPTIONS: any assumptions you made, or none
 BLOCKERS: what stopped you, or none`
 
