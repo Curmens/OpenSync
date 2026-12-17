@@ -785,6 +785,28 @@ below and scores complexity, risk, tier (too cheap or too strong) and
 verification suites against the labels. `--all` lists the cases that matched
 too.
 
+### Dynamic model selection
+
+With `routing.preflight.enabled` set to true, or with `openroute run --preflight`,
+every run first gets a preflight. The run keeps the kind's route as
+configured, with the same backends, order and fallbacks. Only each step's
+model changes, to the one `routing.models` gives that backend at the
+preflight's tier. A step whose backend has no model for the tier keeps its
+own model. `routing.max_tier` caps the tier to limit cost, for example
+`"medium"`. `--backend`, `--model` and `--no-preflight` skip dynamic routing,
+and the run uses the route as written. The preflight's verification suites
+replace the kind's suites for the run.
+
+stderr shows the decision:
+
+```text
+openroute: preflight: complexity medium, risk high -> strong tier (confidence 0.70): claude(opus) -> codex
+```
+
+The ledger's `routing` records it as `selected_by: "preflight"` with the
+`complexity`, `risk`, `tier`, `confidence`, `reasons` and both the route that
+ran and the `static_route`. `stats --routing` then compares the outcomes.
+
 ### Routing evaluation dataset
 
 `openroute eval check [FILE]` validates a JSON Lines file of real, anonymized

@@ -19,6 +19,7 @@
     "strict": false
   },
   "routing": {
+    "max_tier": "",
     "preflight": {
       "enabled": false,
       "max_auto_confidence": 0.85,

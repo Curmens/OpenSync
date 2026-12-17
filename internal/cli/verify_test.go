@@ -381,3 +381,61 @@ func TestEvalRouting(t *testing.T) {
 		t.Fatalf("code %d\n%s\n%s", code, out, errS)
 	}
 }
+
+func TestDynamicRouting(t *testing.T) {
+	e := setup(t)
+	write := func(maxTier string) {
+		e.writeGlobal(map[string]any{
+			"backends": map[string]any{"a": fakeBackend(t, "done", ""), "b": fakeBackend(t, "done", "")},
+			"kinds": map[string]any{"code": map[string]any{"mode": "write", "graph": false,
+				"route": []any{map[string]any{"backend": "a"}, map[string]any{"backend": "b"}}}},
+			"routing": map[string]any{
+				"max_tier":  maxTier,
+				"preflight": map[string]any{"enabled": true},
+				"models":    map[string]any{"a": map[string]any{"cheap": "small", "medium": "mid", "strong": "big", "strongest": "huge"}},
+			},
+		})
+	}
+	write("")
+	os.WriteFile(filepath.Join(e.work, "login.go"), []byte("package x\n"), 0o644)
+	secure := "Task: rotate the password hashing in login.go and migrate the stored hashes\nDone when: tests pass\nBudget: 2\nEvidence required: test output\n"
+	code, _, errS := e.cli(str(secure), "run", "code")
+	if code != 0 || !strings.Contains(errS, "preflight: complexity") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	r := e.lastRun()
+	routing := r["routing"].(map[string]any)
+	if routing["selected_by"] != "preflight" || routing["risk"] != "high" || r["model"] == nil || r["model"] == "small" ||
+		len(routing["reasons"].([]any)) == 0 || jsonOf(routing["static_route"]) != `["a","b"]` {
+		t.Fatal(jsonOf(r))
+	}
+	// The fallback step keeps its own model: b has no tier map.
+	if !strings.HasPrefix(jsonOf(routing["route"]), `["a:`) || !strings.HasSuffix(jsonOf(routing["route"]), `"b"]`) {
+		t.Fatal(jsonOf(routing["route"]))
+	}
+
+	// routing.max_tier caps the cost.
+	write("medium")
+	e.cli(str(secure), "run", "code")
+	r = e.lastRun()
+	if r["model"] != "mid" || !strings.Contains(jsonOf(r["routing"]), "capped at medium") {
+		t.Fatal(jsonOf(r))
+	}
+
+	// --model, --backend and --no-preflight bypass it.
+	e.cli(str(secure), "run", "code", "--model", "mine")
+	if r = e.lastRun(); r["model"] != "mine" || r["routing"].(map[string]any)["selected_by"] != "user_model" {
+		t.Fatal(jsonOf(r))
+	}
+	e.cli(str(secure), "run", "code", "--no-preflight")
+	if r = e.lastRun(); r["routing"].(map[string]any)["selected_by"] != "route" {
+		t.Fatal(jsonOf(r))
+	}
+	_, out, _ := e.cli(str(secure), "run", "code", "--dry-run")
+	if !strings.Contains(out, "# preflight: complexity") || !strings.Contains(out, "a(mid)") {
+		t.Fatal(out)
+	}
+	if code, _, errS := e.cli(str(secure), "run", "code", "--preflight", "--no-preflight"); code == 0 || !strings.Contains(errS, "cannot be used together") {
+		t.Fatal(code, errS)
+	}
+}

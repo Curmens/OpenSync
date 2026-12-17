@@ -299,6 +299,8 @@ type runArgs struct {
 	ttl                     int
 	dryRun, noKnow, noGraph bool
 	noVerify                bool
+	// preflight forces dynamic routing on (true) or off (false); nil follows routing.preflight.enabled.
+	preflight *bool
 }
 
 func cmdRun(cwd string, a runArgs) (int, error) {
@@ -389,9 +391,15 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 		}
 	}
 	mode := ojson.Str(kind.Val("mode"))
+	decision := decideRoute(a, project, cfg, cwd, text, route)
+	route = decision.route
+	suites := verify.KindSuites(cfg, kind)
+	if decision.pf != nil {
+		suites = decision.pf.Verification
+	}
 	var checks []verify.Check
 	if !a.noVerify {
-		checks, err = verify.Plan(cfg, verify.KindSuites(cfg, kind))
+		checks, err = verify.Plan(cfg, suites)
 		if err != nil {
 			errf("%s", err)
 			return runner.ExitUsage, nil
@@ -408,8 +416,11 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 
 	if a.dryRun {
 		out("# project: %s\n# kind: %s [%s]\n# route: %s", project.ID, a.kind, mode, routeString(route))
+		if pf := decision.pf; pf != nil {
+			out("# preflight: complexity %s, risk %s, tier %s, confidence %.2f", pf.Complexity, pf.Risk, decision.tier, pf.Confidence)
+		}
 		if len(checks) > 0 {
-			out("# verify: %s (%d checks)", strings.Join(verify.KindSuites(cfg, kind), ", "), len(checks))
+			out("# verify: %s (%d checks)", strings.Join(suites, ", "), len(checks))
 		}
 		out("# prompt: %d bytes\n", len(prompt))
 		out("%s", prompt)
@@ -473,7 +484,7 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 	if ev != nil {
 		entry.Set("evidence", ev.JSON())
 	}
-	entry.Set("routing", routingEntry(a, route))
+	entry.Set("routing", decision.entry(a))
 	entry.Set("context", contextEntry(len(text), len(knowledge), len(graphText), len(prompt)))
 	traceRun(telemetry.Run{Project: project.ID, Kind: a.kind, Mode: mode, BriefBytes: len(text), PromptBytes: len(prompt),
 		Start: runStart, Exit: code, Attempts: attempts, Evidence: ev, Report: report}, backends)
