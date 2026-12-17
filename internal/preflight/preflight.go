@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"openrouting/internal/evidence"
+	"openrouting/internal/graph"
 	"openrouting/internal/ledger"
 	"openrouting/internal/ojson"
 	"openrouting/internal/verify"
@@ -33,14 +34,13 @@ type Input struct {
 	Brief string
 	Root  string          // the project root; "" skips file and git signals
 	Runs  []*ojson.Object // the project's ledger, for its history
-	Graph *GraphSignals   // nil when there is no graph signal
+	Graph *GraphSignals   // given graph signals; nil reads the repo's graph when UseGraph
+	// UseGraph reads graphify-out/graph.json at Root, if there is one (it is never built here).
+	UseGraph bool
 }
 
 // GraphSignals is structured code-graph evidence; see package graph.
-type GraphSignals struct {
-	Files, Packages, Relationships, MaxDepth, Communities int
-	Fresh                                                 bool
-}
+type GraphSignals = graph.Signals
 
 // Signals is the raw evidence behind a Result.
 type Signals struct {
@@ -200,6 +200,11 @@ func Gather(in Input) Signals {
 		s.HistoryFailRate = math.Round(1000*(1-float64(done)/float64(s.HistoryRuns))) / 1000
 	}
 	s.Graph = in.Graph
+	if s.Graph == nil && in.UseGraph && in.Root != "" {
+		if g, ok, err := graph.ForBrief(in.Root, in.Brief, s.ReferencedFiles); ok && err == nil {
+			s.Graph = &g
+		}
+	}
 	return s
 }
 
@@ -275,7 +280,7 @@ func Assess(in Input) Result {
 			reason("graph: %d related nodes across %d packages", g.Relationships, g.Packages)
 		}
 	} else if g != nil && !g.Fresh {
-		reason("graph is stale, so it was not used")
+		reason("the graph was not used: %s", g.Stale)
 	}
 
 	if len(s.SecurityHits) > 0 {

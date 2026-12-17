@@ -89,5 +89,18 @@ func (d routeDecision) entry(a runArgs) *ojson.Object {
 	}
 	o.Set("reasons", reasons)
 	o.Set("static_route", routingEntry(a, d.static).Val("route"))
+	if g := d.pf.Signals.Graph; g != nil {
+		gr := ojson.NewObject()
+		gr.Set("fresh", g.Fresh)
+		gr.Set("commit", g.Commit)
+		gr.Set("built", g.Built)
+		if g.Stale != "" {
+			gr.Set("stale", g.Stale)
+		}
+		gr.Set("files", g.Files)
+		gr.Set("packages", g.Packages)
+		gr.Set("max_depth", g.MaxDepth)
+		o.Set("graph", gr)
+	}
 	return o
 }

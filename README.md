@@ -785,6 +785,23 @@ below and scores complexity, risk, tier (too cheap or too strong) and
 verification suites against the labels. `--all` lists the cases that matched
 too.
 
+### Graph signals
+
+When the kind uses the graph (`graph: true` and `graph.enabled`), preflight
+also reads `graphify-out/graph.json`, if there is one. Preflight never builds
+or refreshes the graph. It takes the nodes in the files the brief names, and
+the nodes whose names the brief uses, and measures from them:
+
+- the files, packages, relationships and graph communities within two hops
+- the longest chain of dependents, capped at 4
+
+These raise the complexity only when the graph is **fresh**. A graph is stale
+when the last commit is newer than it, or when a working-tree file changed
+after it was built, and the reasons then say so. The graph section of a run's
+prompt now begins with a provenance line: when the graph was built, the
+commit, and whether it is fresh. The ledger's `routing.graph` records the
+same.
+
 ### Dynamic model selection
 
 With `routing.preflight.enabled` set to true, or with `openroute run --preflight`,
