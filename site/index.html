@@ -100,7 +100,6 @@
     <section class="feature" id="kinds">
       <div class="wrap split">
         <div>
-          <p class="eyebrow">One brief, any agent</p>
           <h2>Describe the task once. openroute picks who does it.</h2>
           <p>Each task has a kind: code, review, architect or debug. Each kind has a route, an ordered list of agents and accounts. Every run gets the same guard rails: a size-limited brief, a time limit, a required <code>STATUS:</code> report, a run ledger, and project notes that never leak into another repo.</p>
           <ul class="ticks">
@@ -125,7 +124,6 @@ STATUS: DONE</pre>
     <section class="feature" id="verify">
       <div class="wrap split reverse">
         <div>
-          <p class="eyebrow">Verified, not just claimed</p>
           <h2>An agent saying DONE is a claim. openroute checks it.</h2>
           <p>Give a kind its verification suites, such as tests, lint or a security scan, and they run after every DONE report. If one fails, the run is <strong>unverified</strong> and exits 5. Evidence lines are checked too: every <code>path:line</code> an agent cites must exist in the project.</p>
           <ul class="ticks">
@@ -149,7 +147,6 @@ STATUS: DONE</pre>
     <section class="feature" id="routing">
       <div class="wrap split">
         <div>
-          <p class="eyebrow">The right model for each task</p>
           <h2>Cheap models for small fixes, strong ones where it matters.</h2>
           <p><code>openroute preflight</code> sizes a brief before any model sees it. It looks at the files the brief names, the working tree's diff, nearby tests, security and data-loss wording, the code graph and how this kind of task went before. It then picks a tier and the checks to run, and says why.</p>
           <ul class="ticks">
@@ -182,7 +179,6 @@ STATUS: DONE</pre>
     <section class="feature" id="failover">
       <div class="wrap split reverse">
         <div>
-          <p class="eyebrow">Stays up through limits</p>
           <h2>Out of quota at 4pm? The next account takes over.</h2>
           <p>Runs move down their route when an agent is missing, signed out, rate limited or out of quota. Chats in the desktop app do the same: the next account picks up with the last turns of the conversation and answers the message, and the chat shows who took over and why.</p>
           <ul class="ticks">
@@ -205,7 +201,6 @@ STATUS: DONE</pre>
     <section class="feature" id="api">
       <div class="wrap split">
         <div>
-          <p class="eyebrow">Your subscriptions, as an API</p>
           <h2>Point any OpenAI client at your own machine.</h2>
           <p><code>openroute serve</code> runs an OpenAI-compatible API on localhost, backed by your signed-in Claude Code and Codex accounts. Scripts, SDKs and editors with a custom endpoint can use the subscriptions you already have. The desktop app doesn't need to be open.</p>
           <ul class="ticks">
@@ -230,7 +225,6 @@ STATUS: DONE</pre>
     <section class="feature" id="policy">
       <div class="wrap">
         <div class="center-head">
-          <p class="eyebrow">Your data, your policies</p>
           <h2>Guard rails your team sets once.</h2>
           <p>An organization policy file sits outside every project's config, so no repo can loosen it. Every run gets a decision before anything executes, and every decision lands in an audit log.</p>
         </div>
@@ -250,7 +244,6 @@ STATUS: DONE</pre>
     <section class="feature" id="desktop">
       <div class="wrap">
         <div class="center-head">
-          <p class="eyebrow">Desktop app</p>
           <h2>Chat and cockpit, side by side.</h2>
           <p>Chat with Claude Code or Codex inside a project, read-only or with edit rights, and review each turn's diff. The Sessions cockpit shows everything running across projects, and Usage shows tokens per day for every account.</p>
         </div>
