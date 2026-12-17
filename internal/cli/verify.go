@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -14,6 +15,7 @@ import (
 	"openrouting/internal/projects"
 	"openrouting/internal/py"
 	"openrouting/internal/runner"
+	"openrouting/internal/telemetry"
 	"openrouting/internal/verify"
 )
 
@@ -87,7 +89,11 @@ func cmdVerify(cwd string, va verifyArgs) (int, error) {
 			errf("verify [%s] %s", c.Suite, c.Command)
 		}
 	}
+	start := time.Now()
 	rep := verify.Run(checks, root, settings, progress)
+	if telemetry.Enabled() {
+		withTracer(func(t *telemetry.Tracer) { t.RecordVerify(project.ID, start, rep) })
+	}
 	if va.jsonOut {
 		out("%s", ojson.MarshalIndent(rep.JSON()))
 	} else {
@@ -192,4 +198,32 @@ func checkEvidence(last *runner.Attempt, root string, before map[string]bool, wr
 		return ev, runner.ExitUnverified
 	}
 	return ev, code
+}
+
+// withTracer starts the OTLP tracer, hands it to f and flushes it. Problems
+// are warnings: tracing never changes a run's result.
+func withTracer(f func(t *telemetry.Tracer)) {
+	t, err := telemetry.Start(Version)
+	if err != nil {
+		errf("warning: tracing is off: %v", err)
+		return
+	}
+	f(t)
+	if err := t.Shutdown(); err != nil {
+		errf("warning: could not send the trace: %v", err)
+	}
+}
+
+// traceRun sends a finished run's trace when tracing is configured.
+func traceRun(r telemetry.Run, backends *ojson.Object) {
+	if !telemetry.Enabled() {
+		return
+	}
+	commandOf := func(name string) string {
+		if b := backends.Obj(name); b != nil && len(b.List("command")) > 0 {
+			return ojson.Str(b.List("command")[0])
+		}
+		return ""
+	}
+	withTracer(func(t *telemetry.Tracer) { t.RecordRun(r, commandOf) })
 }

@@ -431,6 +431,35 @@ all hold becomes `unverified` and exits 5, just like a failed check. A citation
 only shows that a line exists. It doesn't show that the line says what the
 agent claims.
 
+## Tracing
+
+openroute can send an OpenTelemetry trace of every `openroute run` and
+`openroute verify` to any OTLP collector (Jaeger, Grafana Tempo, Honeycomb,
+Datadog and others). It's off unless an endpoint is set:
+
+```sh
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318   # OTLP over HTTP
+openroute run code brief.txt
+```
+
+The usual `OTEL_EXPORTER_OTLP_*` variables (headers, traces endpoint,
+timeout) apply, and `OTEL_SDK_DISABLED=true` turns tracing off.
+
+- **`openroute run KIND` span**: project, kind, mode, brief and prompt bytes,
+  exit code, final backend, outcome, failure class, evidence counts, changed
+  files and lines, and whether verification passed.
+- **`invoke_agent BACKEND` span**, one per attempt, timed as it ran. It uses
+  the GenAI conventions: `gen_ai.operation.name`, `gen_ai.agent.name`,
+  `gen_ai.request.model`, `gen_ai.provider.name` (anthropic for claude, openai
+  for codex) and `gen_ai.usage.input_tokens` / `output_tokens` / cache tokens.
+  It also carries the cost, outcome and failure class.
+- **`verify SUITE` span**, one per check, with its command, exit code and
+  result.
+
+Spans never carry the brief, prompt, reply or check output. If the collector
+can't be reached, openroute prints a warning and the run's result doesn't
+change.
+
 ## Configuration
 
 Layers, later wins: built-in defaults (`openroute config --defaults`) <

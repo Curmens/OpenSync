@@ -50,14 +50,15 @@ func (c Check) Shell() bool { return c.Argv == nil }
 
 // Result is one finished check.
 type Result struct {
-	Suite    string  `json:"suite"`
-	Command  string  `json:"command"`
-	Passed   bool    `json:"passed"`
-	Exit     *int    `json:"exit"`
-	Seconds  float64 `json:"seconds"`
-	TimedOut bool    `json:"timed_out,omitempty"`
-	Error    string  `json:"error,omitempty"`  // the check could not start
-	Output   string  `json:"output,omitempty"` // the end of stdout and stderr
+	Suite    string    `json:"suite"`
+	Command  string    `json:"command"`
+	Passed   bool      `json:"passed"`
+	Exit     *int      `json:"exit"`
+	Seconds  float64   `json:"seconds"`
+	TimedOut bool      `json:"timed_out,omitempty"`
+	Error    string    `json:"error,omitempty"`  // the check could not start
+	Output   string    `json:"output,omitempty"` // the end of stdout and stderr
+	Start    time.Time `json:"-"`
 }
 
 // Change is one changed path in the working tree (git status --porcelain).
@@ -231,8 +232,8 @@ func Run(checks []Check, cwd string, cfg Config, progress func(c Check, r *Resul
 }
 
 func runOne(c Check, cwd string, cfg Config, env []string) Result {
-	r := Result{Suite: c.Suite, Command: c.Command}
 	start := time.Now()
+	r := Result{Suite: c.Suite, Command: c.Command, Start: start}
 	var rc int
 	var stdout, stderr string
 	var timedOut bool

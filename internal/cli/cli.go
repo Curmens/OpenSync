@@ -24,6 +24,7 @@ import (
 	"openrouting/internal/py"
 	"openrouting/internal/runner"
 	"openrouting/internal/sh"
+	"openrouting/internal/telemetry"
 	"openrouting/internal/verify"
 )
 
@@ -423,6 +424,7 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 	if root == "" {
 		root = cwd
 	}
+	runStart := time.Now()
 	var before map[string]bool
 	if mode == "write" {
 		before, _ = evidence.Snapshot(root)
@@ -471,6 +473,8 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 	if ev != nil {
 		entry.Set("evidence", ev.JSON())
 	}
+	traceRun(telemetry.Run{Project: project.ID, Kind: a.kind, Mode: mode, BriefBytes: len(text), PromptBytes: len(prompt),
+		Start: runStart, Exit: code, Attempts: attempts, Evidence: ev, Report: report}, backends)
 	if report != nil {
 		entry.Set("verified", report.Passed)
 		entry.Set("verification", report.LedgerJSON())

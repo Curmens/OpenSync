@@ -2,6 +2,8 @@ package cli
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -260,5 +262,30 @@ func TestFailureRecorded(t *testing.T) {
 	_, out, _ := e.cli(nil, "stats")
 	if !strings.Contains(out, "not done: quota 1") {
 		t.Fatal(out)
+	}
+}
+
+func TestRunSendsTrace(t *testing.T) {
+	e := setup(t)
+	got := make(chan string, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got <- r.URL.Path
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", srv.URL)
+	t.Setenv("OTEL_SDK_DISABLED", "")
+	e.setupBackends([]string{"a"}, map[string]any{"a": fakeBackend(t, "done", "")})
+	code, _, errS := e.cli(str(goodBrief), "run", "code")
+	if code != 0 || strings.Contains(errS, "warning") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	select {
+	case p := <-got:
+		if p != "/v1/traces" {
+			t.Fatal(p)
+		}
+	default:
+		t.Fatal("no trace was sent")
 	}
 }
