@@ -36,6 +36,7 @@ const (
 	ExitNoStatus       = 3
 	ExitAllUnavailable = 4
 	ExitUnverified     = 5 // the backend reported DONE but a verification check failed
+	ExitPolicy         = 6 // the organization policy did not allow the run
 	ExitTimeout        = 124
 	ExitInterrupted    = 130
 )

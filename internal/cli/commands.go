@@ -96,7 +96,7 @@ func (a *app) commands() []*cobra.Command {
 	}
 
 	var backend, model string
-	var dryRun, noKnow, noGraph, noVerify, withPreflight, noPreflight bool
+	var dryRun, noKnow, noGraph, noVerify, withPreflight, noPreflight, approve bool
 	runCmd := &cobra.Command{
 		Use:   "run [flags] kind [brief]",
 		Short: "route a brief to a backend",
@@ -104,7 +104,7 @@ func (a *app) commands() []*cobra.Command {
 			"The brief is the BRIEF argument (text, or a file path), or stdin when it is missing or \"-\".\n" +
 			"When the kind sets \"verify\", its verification checks run after a DONE report and must pass.\n" +
 			"Exit codes: 0 done, 2 bad brief or usage, 3 no STATUS report, 4 no backend available,\n" +
-			"5 DONE but a verification check failed, 124 time limit, 130 interrupted.",
+			"5 DONE but a verification check failed, 6 not allowed by the policy, 124 time limit, 130 interrupted.",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return fmt.Errorf("the following arguments are required: kind")
@@ -115,7 +115,7 @@ func (a *app) commands() []*cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ra := runArgs{kind: args[0], dryRun: dryRun, noKnow: noKnow, noGraph: noGraph, noVerify: noVerify}
+			ra := runArgs{kind: args[0], dryRun: dryRun, noKnow: noKnow, noGraph: noGraph, noVerify: noVerify, approve: approve}
 			if withPreflight && noPreflight {
 				return fmt.Errorf("--preflight and --no-preflight cannot be used together")
 			}
@@ -152,6 +152,7 @@ func (a *app) commands() []*cobra.Command {
 	f.BoolVar(&noVerify, "no-verify", false, "skip the kind's verification checks after a DONE report")
 	f.BoolVar(&withPreflight, "preflight", false, "pick each step's model from a preflight of the brief (routing.preflight.enabled)")
 	f.BoolVar(&noPreflight, "no-preflight", false, "use the configured route's models as they are")
+	f.BoolVar(&approve, "approve", false, "a person approves this run, where the policy asks for approval")
 	a.bind("ttl", f.Lookup("ttl"))
 
 	return []*cobra.Command{
@@ -163,6 +164,7 @@ func (a *app) commands() []*cobra.Command {
 		a.verifyCommand(),
 		a.evalCommand(),
 		a.preflightCommand(),
+		a.policyCommand(),
 		statsCmd,
 		projectCmd,
 		rememberCmd,

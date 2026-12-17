@@ -589,3 +589,100 @@ func TestClassifier(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestPolicy(t *testing.T) {
+	e := setup(t)
+	e.setupBackends([]string{"a", "b"}, map[string]any{"a": fakeBackend(t, "echo-args", ""), "b": fakeBackend(t, "done", "")})
+	writePolicy := func(text string) {
+		os.MkdirAll(e.home, 0o755)
+		os.WriteFile(filepath.Join(e.home, "policy.json"), []byte(text), 0o644)
+	}
+	audit := func() []map[string]any {
+		data, _ := os.ReadFile(filepath.Join(e.home, "audit.jsonl"))
+		var out []map[string]any
+		for _, l := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+			var m map[string]any
+			json.Unmarshal([]byte(l), &m)
+			out = append(out, m)
+		}
+		return out
+	}
+	secretBrief := strings.Replace(goodBrief, "Task: ", "Task: use key AKIAABCDEFGHIJKLMNOP to ", 1)
+
+	// Backend a is not allowed: the route skips it; the secret is redacted.
+	writePolicy(`{"backends": ["b"], "secrets": "redact"}`)
+	code, _, errS := e.cli(str(secretBrief), "run", "code")
+	if code != 0 || !strings.Contains(errS, "policy: skipping a route step: backend a") || !strings.Contains(errS, "redacted from the prompt: AWS access key x1") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	r := e.lastRun()
+	if r["backend"] != "b" || r["policy"].(map[string]any)["allowed"] != true {
+		t.Fatal(jsonOf(r))
+	}
+	if a := audit(); len(a) != 1 || a[0]["decision"] != "allow" || jsonOf(a[0]["route"]) != `["b"]` {
+		t.Fatal(a)
+	}
+
+	// The redacted prompt is what the backend sees.
+	writePolicy(`{"secrets": "redact"}`)
+	_, out, _ := e.cli(str(secretBrief), "run", "code", "--dry-run")
+	if strings.Contains(out, "AKIAABCDEFGHIJKLMNOP") || !strings.Contains(out, "[REDACTED AWS access key]") || !strings.Contains(out, "# policy: allowed") {
+		t.Fatal(out)
+	}
+
+	// block refuses; write approval needs --approve.
+	writePolicy(`{"secrets": "block"}`)
+	if code, _, errS = e.cli(str(secretBrief), "run", "code"); code != runner.ExitPolicy || !strings.Contains(errS, "policy blocks them") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	writePolicy(`{"approval": {"write": true}}`)
+	if code, _, errS = e.cli(str(goodBrief), "run", "code"); code != runner.ExitPolicy || !strings.Contains(errS, "run it again with --approve") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	if code, _, errS = e.cli(str(goodBrief), "run", "code", "--approve"); code != 0 {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	a := audit()
+	if last := a[len(a)-1]; last["decision"] != "allow" || last["approved"] != true || a[len(a)-2]["decision"] != "deny" {
+		t.Fatal(a)
+	}
+
+	// A broken policy refuses every run; policy show and doctor say so.
+	writePolicy(`{"max_tier": "huge"}`)
+	if code, _, errS = e.cli(str(goodBrief), "run", "code"); code != runner.ExitPolicy || !strings.Contains(errS, "runs are refused while it is broken") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	writePolicy(`{"max_tier": "medium", "backends": ["b"]}`)
+	_, out, _ = e.cli(nil, "policy", "show")
+	if !strings.Contains(out, `"max_tier": "medium"`) || !strings.Contains(out, "audit.jsonl") {
+		t.Fatal(out)
+	}
+	os.Remove(filepath.Join(e.home, "policy.json"))
+	if _, out, _ = e.cli(nil, "policy", "show"); !strings.Contains(out, "no policy") {
+		t.Fatal(out)
+	}
+}
+
+func TestPolicyCapsEscalation(t *testing.T) {
+	e := setup(t)
+	check := python() + ` -c "import sys; sys.exit(0 if open('model.txt').read() == 'big' else 1)"`
+	e.writeGlobal(map[string]any{
+		"backends": map[string]any{"a": fakeBackend(t, "model-file", "")},
+		"kinds": map[string]any{"code": map[string]any{"mode": "write", "graph": false, "verify": []any{"lint"},
+			"route": []any{map[string]any{"backend": "a", "model": "mid"}}}},
+		"verification": map[string]any{"suites": map[string]any{"lint": []any{check}}},
+		"routing": map[string]any{"escalation": map[string]any{"enabled": true},
+			"models": map[string]any{"a": map[string]any{"cheap": "small", "medium": "mid", "strong": "big", "strongest": "huge"}}},
+	})
+	os.MkdirAll(e.home, 0o755)
+	os.WriteFile(filepath.Join(e.home, "policy.json"), []byte(`{"models": ["a:mid", "a:small"]}`), 0o644)
+	code, _, errS := e.cli(str(goodBrief), "run", "code")
+	if code != runner.ExitUnverified || !strings.Contains(errS, "the policy does not allow a:big") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	os.WriteFile(filepath.Join(e.home, "policy.json"), []byte(`{"max_tier": "medium"}`), 0o644)
+	code, _, errS = e.cli(str(goodBrief), "run", "code")
+	if code != runner.ExitUnverified || !strings.Contains(errS, "no stronger model") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+}

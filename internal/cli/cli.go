@@ -20,6 +20,7 @@ import (
 	"openrouting/internal/graph"
 	"openrouting/internal/ledger"
 	"openrouting/internal/ojson"
+	"openrouting/internal/policy"
 	"openrouting/internal/projects"
 	"openrouting/internal/py"
 	"openrouting/internal/runner"
@@ -233,6 +234,7 @@ func cmdDoctor(cwd string) (int, error) {
 		}
 	}
 	out("%s", verifyDoctorLine(cfg))
+	out("%s", policyDoctorLine())
 	out("note: login and quota are only checked when a run starts; a backend that is out of quota falls back to the next one in the route.")
 	if ok {
 		return 0, nil
@@ -301,6 +303,7 @@ type runArgs struct {
 	noVerify                bool
 	// preflight forces dynamic routing on (true) or off (false); nil follows routing.preflight.enabled.
 	preflight *bool
+	approve   bool // a person approved this run, for policy.approval
 }
 
 func cmdRun(cwd string, a runArgs) (int, error) {
@@ -323,6 +326,12 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 		}
 		return 1, err
 	}
+	pol, err := policy.Load(config.Home())
+	if err != nil {
+		errf("%v (fix or remove the policy file; runs are refused while it is broken)", err)
+		return ExitPolicy, nil
+	}
+	pol.Tighten(cfg)
 	kinds, backends := cfg.Obj("kinds"), cfg.Obj("backends")
 	kind := kinds.Obj(a.kind)
 	if !kinds.Has(a.kind) || kind == nil {
@@ -391,7 +400,7 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 		}
 	}
 	mode := ojson.Str(kind.Val("mode"))
-	decision := decideRoute(a, project, cfg, cwd, text, route)
+	decision := decideRoute(a, project, cfg, cwd, text, route, pol)
 	route = decision.route
 	suites := verify.KindSuites(cfg, kind)
 	if decision.pf != nil {
@@ -414,8 +423,23 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 		prompt = strings.TrimRight(prompt, "\n") + "\n\n" + brief.VerifyNote(cmds) + "\n"
 	}
 
+	risk := ""
+	if decision.pf != nil {
+		risk = decision.pf.Risk
+	}
+	var policyRec *ojson.Object
+	var allowed bool
+	route, prompt, policyRec, allowed = policyGate(pol, a, project, mode, risk, prompt, route)
+	if !allowed {
+		return ExitPolicy, nil
+	}
+	decision.route = route
+
 	if a.dryRun {
 		out("# project: %s\n# kind: %s [%s]\n# route: %s", project.ID, a.kind, mode, routeString(route))
+		if pol != nil {
+			out("# policy: allowed (%s)", pol.Source)
+		}
 		if pf := decision.pf; pf != nil {
 			out("# preflight: complexity %s, risk %s, tier %s, confidence %.2f", pf.Complexity, pf.Risk, decision.tier, pf.Confidence)
 		}
@@ -467,6 +491,11 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 		}
 		last := &attempts[len(attempts)-1]
 		step, e, why, ok := nextStep(cfg, esc, last, report, tier, round)
+		if ok {
+			if deny := pol.StepAllowed(step.Str("backend"), modelOf(step)); deny != "" {
+				ok, why = false, "the policy does not allow "+e.to+": "+deny
+			}
+		}
 		if !ok {
 			errf("not escalating: %s", why)
 			break
@@ -477,12 +506,22 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 			tier = e.tier
 		}
 		runPrompt = escalationPrompt(prompt, last, report, root, mode == "write")
+		if pol != nil {
+			var found []string
+			runPrompt, found = pol.Filter(runPrompt)
+			if len(found) > 0 {
+				errf("policy: redacted from the escalation prompt: %s", strings.Join(found, ", "))
+			}
+		}
 		runRoute = []*ojson.Object{step}
 	}
 	attempts := all
 	entry := runner.LedgerEntry(a.kind, attempts, len(text), len(prompt), code)
 	if len(escalations) > 0 {
 		entry.Set("escalations", escalations)
+	}
+	if policyRec != nil {
+		entry.Set("policy", policyRec)
 	}
 	if ev != nil {
 		entry.Set("evidence", ev.JSON())
@@ -505,7 +544,20 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 	if err != nil {
 		errf("could not write the run ledger: %v", err)
 	}
+	if n, err := pol.Prune(project.RunsPath(), time.Now()); err != nil {
+		errf("could not apply the ledger retention: %v", err)
+	} else if n > 0 {
+		errf("policy: dropped %d ledger lines older than %d days", n, pol.Retention.LedgerDays)
+	}
 	return code, nil
+}
+
+// modelOf is a route step's model, or "" for the backend's default.
+func modelOf(step *ojson.Object) string {
+	if ojson.Truthy(step.Val("model")) {
+		return step.Str("model")
+	}
+	return ""
 }
 
 // printOutcome prints the last attempt's text (for non-text backends) and a
@@ -757,7 +809,7 @@ const Instructions = "## Routing tasks with openroute\n" +
 	"  `openroute remember \"...\"`; never put another project's details in a brief.\n" +
 	"- Each run ends with `STATUS: DONE | BLOCKED | BUDGET_EXHAUSTED`. Exit codes: 0 done, 2 bad brief,\n" +
 	"  3 no STATUS report, 4 no backend available, 5 DONE but a verification check failed (fix it, then rerun),\n" +
-	"  124 time limit ({ttl}s; set `--ttl` lower for small tasks).\n" +
+	"  6 not allowed by the organization policy (do not work around it; tell the user), 124 time limit ({ttl}s; set `--ttl` lower for small tasks).\n" +
 	"- Read-only kinds cannot run git: put the diff in Context.\n" +
 	"- After a write run, check `git diff` and run the tests yourself before reporting it done; treat review and\n" +
 	"  architecture output as advice to verify.\n" +
