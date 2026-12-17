@@ -72,7 +72,10 @@ func Result(r *ojson.Object) string {
 	if f := Failure(r); f != "" {
 		return f
 	}
-	return ojson.Str(r.Val("outcome"))
+	if o, ok := r.Val("outcome").(string); ok {
+		return o
+	}
+	return ""
 }
 
 // Failure is why a run did not end in a plain DONE ("" when it did): its

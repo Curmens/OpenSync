@@ -697,6 +697,31 @@ button:not(:disabled):hover, select:hover {
   white-space: pre-wrap;
 }
 
+.history-detail h4 {
+  margin: 14px 0 6px;
+  font-size: inherit;
+  color: var(--text-2);
+}
+
+.history-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.history-output {
+  margin: 6px 0 0;
+  padding: 8px;
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
 .history-detail ul, .history-notes {
   margin: 0;
   padding-left: 18px;
