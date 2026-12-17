@@ -39,6 +39,10 @@
   },
   "chat": {
     "budget": 300000,
+    "failover": {
+      "enabled": false,
+      "accounts": []
+    },
     "context_window": 200000,
     "tiers": {
       "claude": [

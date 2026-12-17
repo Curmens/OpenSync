@@ -126,6 +126,8 @@ func TestRoutingConfigValidated(t *testing.T) {
 		`{"routing": {"escalation": {"enabled": 1}}}`:              "escalation.enabled must be true or false",
 		`{"routing": {"escalation": {"max_attempts": 1.5}}}`:       "whole number from 0 to 5",
 		`{"routing": {"escalation": {"on_test_failure": "pray"}}}`: "on_test_failure must be one of",
+		`{"chat": {"failover": {"accounts": ["nope"]}}}`:           "unknown account 'nope'",
+		`{"chat": {"failover": {"enabled": "yes"}}}`:               "failover.enabled must be true or false",
 		`{"routing": {"max_tier": "huge"}}`:                        "max_tier must be one of",
 		`{"routing": {"preflight": {"enabled": "yes"}}}`:           "enabled must be true or false",
 		`{"routing": {"preflight": {"max_auto_confidence": 2}}}`:   "from 0 to 1",
