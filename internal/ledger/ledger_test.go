@@ -55,3 +55,25 @@ func TestUnverifiedIsNotDone(t *testing.T) {
 		t.Fatal(Result(runs[0]), Result(runs[1]), Result(runs[2]))
 	}
 }
+
+func TestFailureCounts(t *testing.T) {
+	var runs []*ojson.Object
+	for _, line := range []string{
+		`{"outcome":"done","status":"DONE","failure":null}`,
+		`{"outcome":"unavailable","status":null,"failure":"quota"}`,
+		`{"outcome":"unavailable","status":null,"failure":"quota"}`,
+		`{"outcome":"unavailable","status":null,"failure":"auth"}`,
+		`{"outcome":"unavailable","status":null}`,
+		`{"outcome":"done","status":"BLOCKED"}`,
+		`{"outcome":"failed","status":null}`,
+	} {
+		v, _ := ojson.Decode([]byte(line))
+		runs = append(runs, v.(*ojson.Object))
+	}
+	if got := CountsText(FailureCounts(runs)); got != "quota 2, auth 1, blocked 1, crash 1, unavailable 1" {
+		t.Fatal(got)
+	}
+	if Result(runs[1]) != "quota" || Result(runs[5]) != "BLOCKED" || Result(runs[0]) != "DONE" {
+		t.Fatal(Result(runs[1]), Result(runs[5]))
+	}
+}

@@ -244,3 +244,21 @@ func TestEvidenceStrict(t *testing.T) {
 		t.Fatalf("code %d\n%s", code, errS)
 	}
 }
+
+func TestFailureRecorded(t *testing.T) {
+	e := setup(t)
+	e.setupBackends([]string{"limited"}, map[string]any{"limited": fakeBackend(t, "limit", "")})
+	code, _, errS := e.cli(str(goodBrief), "run", "code")
+	if code != runner.ExitAllUnavailable || !strings.Contains(errS, "[quota]") {
+		t.Fatalf("code %d\n%s", code, errS)
+	}
+	r := e.lastRun()
+	attempts := r["attempts"].([]any)
+	if r["failure"] != "quota" || len(attempts) != 1 || attempts[0].(map[string]any)["failure"] != "quota" {
+		t.Fatal(jsonOf(r))
+	}
+	_, out, _ := e.cli(nil, "stats")
+	if !strings.Contains(out, "not done: quota 1") {
+		t.Fatal(out)
+	}
+}
