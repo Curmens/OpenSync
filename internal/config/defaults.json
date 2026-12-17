@@ -15,6 +15,9 @@
     "output_bytes": 4000,
     "suites": {}
   },
+  "evidence": {
+    "strict": false
+  },
   "chat": {
     "budget": 300000,
     "context_window": 200000,

@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"openrouting/internal/config"
+	"openrouting/internal/evidence"
 	"openrouting/internal/ojson"
 	"openrouting/internal/projects"
 	"openrouting/internal/py"
@@ -161,8 +162,34 @@ func gate(checks []verify.Check, project *projects.Project, cwd string, cfg *ojs
 			errf("output of %s:\n%s", f.Command, verify.Tail(f.Output, verify.LedgerOutputBytes))
 		}
 	}
+	reason := fmt.Sprintf("%d of %d verification checks failed", len(failed), len(rep.Checks))
+	if last.Outcome == "unverified" && last.Reason != "" {
+		last.Reason += "; " + reason
+	} else {
+		last.Reason = "reported DONE, but " + reason
+	}
 	last.Outcome = "unverified"
-	last.Reason = fmt.Sprintf("reported DONE, but %d of %d verification checks failed", len(failed), len(rep.Checks))
 	errf("%s; the run is not done (exit %d)", last.Reason, runner.ExitUnverified)
 	return rep, runner.ExitUnverified
+}
+
+// checkEvidence checks the citations under EVIDENCE: in a finished attempt's
+// reply and, for write kinds, records what the run changed. With
+// evidence.strict, a DONE whose citations do not all hold is "unverified".
+func checkEvidence(last *runner.Attempt, root string, before map[string]bool, write bool,
+	cfg *ojson.Object, code int) (*evidence.Report, int) {
+	ev := evidence.Gather(last.Text, root, before, write)
+	errf("%s", ev.Summary())
+	bad := ev.Bad()
+	for _, c := range bad {
+		errf("  citation %s: %s", c.Text, c.Problem)
+	}
+	strict := ojson.Truthy(cfg.Obj("evidence").Val("strict"))
+	if strict && last.Status == "DONE" && len(bad) > 0 {
+		last.Outcome = "unverified"
+		last.Reason = fmt.Sprintf("reported DONE, but %d of %d evidence citations do not exist", len(bad), len(ev.Citations))
+		errf("%s; the run is not done (exit %d, evidence.strict is on)", last.Reason, runner.ExitUnverified)
+		return ev, runner.ExitUnverified
+	}
+	return ev, code
 }

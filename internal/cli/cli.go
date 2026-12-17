@@ -16,6 +16,7 @@ import (
 	"openrouting/internal/brief"
 	"openrouting/internal/config"
 	"openrouting/internal/configedit"
+	"openrouting/internal/evidence"
 	"openrouting/internal/graph"
 	"openrouting/internal/ledger"
 	"openrouting/internal/ojson"
@@ -418,6 +419,14 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 	if ttl == 0 {
 		ttl = int(intOf(limits.Val("ttl_seconds")))
 	}
+	root := project.Root
+	if root == "" {
+		root = cwd
+	}
+	var before map[string]bool
+	if mode == "write" {
+		before, _ = evidence.Snapshot(root)
+	}
 	code, attempts := runner.Run(cfg, a.kind, prompt, cwd, route, ttl, nil)
 	if len(attempts) > 0 {
 		last := attempts[len(attempts)-1]
@@ -447,14 +456,21 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 			errf("%s", msg)
 		}
 	}
+	var ev *evidence.Report
 	var report *verify.Report
-	if len(attempts) > 0 && len(checks) > 0 {
+	if len(attempts) > 0 {
 		last := &attempts[len(attempts)-1]
-		if last.Outcome == "done" && last.Status == "DONE" {
+		if last.Outcome == "done" {
+			ev, code = checkEvidence(last, root, before, mode == "write", cfg, code)
+		}
+		if len(checks) > 0 && last.Status == "DONE" && (last.Outcome == "done" || last.Outcome == "unverified") {
 			report, code = gate(checks, project, cwd, cfg, last, code)
 		}
 	}
 	entry := runner.LedgerEntry(a.kind, attempts, len(text), len(prompt), code)
+	if ev != nil {
+		entry.Set("evidence", ev.JSON())
+	}
 	if report != nil {
 		entry.Set("verified", report.Passed)
 		entry.Set("verification", report.LedgerJSON())

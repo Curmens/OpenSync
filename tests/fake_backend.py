@@ -1,5 +1,6 @@
 """Stand-in agent CLI for tests. Behaviour comes from argv[1]:
-done | limit | authfail | nostatus | sleep | noread | orphan | json | jsonlist | longmention | echo-args
+done | limit | authfail | nostatus | sleep | noread | orphan | json | jsonlist | longmention | echo-args | cite
+(cite writes FAKE_WRITE, if set, in the working folder, then reports DONE with FAKE_CITES as its EVIDENCE)
 (echo-args also prints the OR_TEST_* environment variables on an "ENV" line)
 """
 import json
@@ -13,6 +14,11 @@ prompt = sys.stdin.read() if mode != "noread" and not sys.stdin.isatty() else ""
 if mode == "done":
     print("did the work\nSTATUS: DONE\nEVIDENCE: none\nASSUMPTIONS: none\nBLOCKERS: none")
     print("tokens used: 1,234")
+elif mode == "cite":
+    if os.environ.get("FAKE_WRITE"):
+        with open(os.environ["FAKE_WRITE"], "w") as f:
+            f.write("one\ntwo\nthree\n")
+    print("did the work\nSTATUS: DONE\nEVIDENCE: " + os.environ.get("FAKE_CITES", "none") + "\nASSUMPTIONS: none\nBLOCKERS: none")
 elif mode == "limit":
     print("Error: You've hit your usage limit. Try again in 3 hours.", file=sys.stderr)
     sys.exit(1)
