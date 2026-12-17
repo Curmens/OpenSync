@@ -814,6 +814,20 @@ prompt now begins with a provenance line: when the graph was built, the
 commit, and whether it is fresh. The ledger's `routing.graph` records the
 same.
 
+### Similar briefs (semantic routing)
+
+`routing.semantic.enabled` turns on a local TF-IDF index over the labelled
+dataset: `routing-eval.jsonl`, or the file in `routing.semantic.dataset`.
+There is no model, no network and no hosted vector database. Preflight lists
+the `neighbours` (5) most similar briefs of the same kind at or above
+`min_similarity` (0.35). It uses them only when its own confidence is below
+`max_auto_confidence`, at least `min_neighbours` (2) briefs agree, and their
+similarity-weighted vote reaches `min_agreement` (0.6). In that case the tier
+moves one step at most toward theirs, and it never drops for a high-risk
+brief. Similar briefs are a hint for picking a model. They never allow edits
+and never stand in for verification. `eval routing` leaves each case out of
+the index while scoring it.
+
 ### Dynamic model selection
 
 With `routing.preflight.enabled` set to true, or with `openroute run --preflight`,

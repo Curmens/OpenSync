@@ -8,6 +8,7 @@ import (
 
 	"openrouting/internal/config"
 	"openrouting/internal/ojson"
+	"openrouting/internal/semantic"
 )
 
 func cfgWith(t *testing.T, layer string) *ojson.Object {
@@ -154,6 +155,35 @@ func TestGraphSignals(t *testing.T) {
 	stale.Fresh, stale.Stale = false, "the last commit is newer than the graph"
 	r = Assess(Input{Cfg: cfg, Kind: "review", Brief: brief, Graph: &stale})
 	if r.Complexity != "low" || !strings.Contains(strings.Join(r.Reasons, "\n"), "the graph was not used: the last commit is newer") {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestSemanticNudge(t *testing.T) {
+	cfg := cfgWith(t, `{"routing": {"preflight": {"max_auto_confidence": 0.85, "ambiguous_tier": "medium"}}}`)
+	strong := []semantic.Neighbour{{ID: "a", Similarity: 0.7, Tier: "strongest"}, {ID: "b", Similarity: 0.5, Tier: "strongest"}}
+	// An uncertain, cheap-looking brief moves one step toward its neighbours, not all the way.
+	r := Assess(Input{Cfg: cfg, Kind: "review", Brief: "Task: look at it", Similar: strong})
+	if r.Tier != "medium" || !strings.Contains(strings.Join(r.Reasons, "\n"), "2 similar labelled briefs (best 0.70, a) point to strongest, so the tier is medium") ||
+		strings.Contains(strings.Join(r.Reasons, "\n"), "tier rises") {
+		t.Fatalf("%+v", r)
+	}
+	// One neighbour, or neighbours that disagree, change nothing: the ambiguous tier applies.
+	for _, ns := range [][]semantic.Neighbour{strong[:1], {{ID: "a", Similarity: 0.5, Tier: "cheap"}, {ID: "b", Similarity: 0.5, Tier: "strong"}}} {
+		r = Assess(Input{Cfg: cfg, Kind: "review", Brief: "Task: look at it", Similar: ns})
+		if !strings.Contains(strings.Join(r.Reasons, "\n"), "tier rises to medium") {
+			t.Fatalf("%+v", r)
+		}
+	}
+	// High risk never goes down.
+	cheap := []semantic.Neighbour{{ID: "a", Similarity: 0.9, Tier: "cheap"}, {ID: "b", Similarity: 0.9, Tier: "cheap"}}
+	r = Assess(Input{Cfg: cfg, Kind: "review", Brief: "Task: drop table users and rotate the password hashes", Similar: cheap})
+	if r.Risk != "high" || r.Tier == "cheap" || r.Tier == "medium" {
+		t.Fatalf("%+v", r)
+	}
+	// A confident result ignores the neighbours.
+	r = Assess(Input{Cfg: cfgWith(t, `{"routing": {"preflight": {"max_auto_confidence": 0.1}}}`), Kind: "review", Brief: "Task: look at it", Similar: strong})
+	if r.Tier != "cheap" || len(r.Similar) != 2 {
 		t.Fatalf("%+v", r)
 	}
 }

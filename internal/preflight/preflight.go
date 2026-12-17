@@ -18,6 +18,7 @@ import (
 	"openrouting/internal/graph"
 	"openrouting/internal/ledger"
 	"openrouting/internal/ojson"
+	"openrouting/internal/semantic"
 	"openrouting/internal/verify"
 )
 
@@ -35,6 +36,8 @@ type Input struct {
 	Root  string          // the project root; "" skips file and git signals
 	Runs  []*ojson.Object // the project's ledger, for its history
 	Graph *GraphSignals   // given graph signals; nil reads the repo's graph when UseGraph
+	// Similar are labelled briefs like this one, from the semantic index.
+	Similar []semantic.Neighbour
 	// UseGraph reads graphify-out/graph.json at Root, if there is one (it is never built here).
 	UseGraph bool
 }
@@ -76,7 +79,9 @@ type Result struct {
 	EstimatedTokens    int      `json:"estimated_tokens"`
 	Verification       []string `json:"verification"`
 	Reasons            []string `json:"reasons"`
-	Signals            Signals  `json:"signals"`
+	// Similar are the labelled briefs the semantic index found; a hint only.
+	Similar []semantic.Neighbour `json:"similar"`
+	Signals Signals              `json:"signals"`
 }
 
 var (
@@ -329,7 +334,17 @@ func Assess(in Input) Result {
 	r.Confidence = math.Round(100*math.Max(0.3, math.Min(0.95, conf))) / 100
 
 	p := in.Cfg.Obj("routing").Obj("preflight")
-	if limit, ok := ojson.Float(p.Val("max_auto_confidence")); ok && r.Confidence < limit {
+	limit, hasLimit := ojson.Float(p.Val("max_auto_confidence"))
+	uncertain := hasLimit && r.Confidence < limit
+	r.Similar = in.Similar
+	if r.Similar == nil {
+		r.Similar = []semantic.Neighbour{}
+	}
+	semanticUsed := false
+	if uncertain {
+		semanticUsed = r.applySemantic(in.Cfg, reason)
+	}
+	if uncertain && !semanticUsed {
 		if amb := p.Str("ambiguous_tier"); amb != "" && tierIndex(amb) > tierIndex(r.Tier) {
 			reason("confidence %.2f is below %.2f, so the tier rises to %s", r.Confidence, limit, amb)
 			r.Tier = amb
@@ -348,6 +363,44 @@ func Assess(in Input) Result {
 	r.RecommendedBackend, r.RecommendedModel = Recommend(in.Cfg, in.Kind, r.Tier)
 	r.EstimatedTokens = estimateTokens(s, r.Complexity)
 	return r
+}
+
+// applySemantic moves the tier toward the one similar labelled briefs agree
+// on, by at most one step, and never below the deterministic tier when the
+// risk is high. It needs routing.semantic.min_neighbours neighbours whose
+// weighted vote reaches min_agreement. It reports whether it decided the tier.
+func (r *Result) applySemantic(cfg *ojson.Object, reason func(string, ...any)) bool {
+	sc := cfg.Obj("routing").Obj("semantic")
+	minN := 2
+	if n, ok := ojson.Float(sc.Val("min_neighbours")); ok {
+		minN = int(n)
+	}
+	agree := 0.6
+	if f, ok := ojson.Float(sc.Val("min_agreement")); ok {
+		agree = f
+	}
+	if len(r.Similar) < minN {
+		return false
+	}
+	tier, share := semantic.Vote(r.Similar)
+	if tier == "" || share < agree {
+		return false
+	}
+	from, to := tierIndex(r.Tier), tierIndex(tier)
+	switch {
+	case to > from+1:
+		to = from + 1
+	case to < from-1:
+		to = from - 1
+	}
+	if r.Risk == "high" && to < from {
+		to = from
+	}
+	next := Tiers[to]
+	reason("%d similar labelled briefs (best %.2f, %s) point to %s, so the tier is %s",
+		len(r.Similar), r.Similar[0].Similarity, r.Similar[0].ID, tier, next)
+	r.Tier = next
+	return true
 }
 
 func level(score, mediumAt, highAt int) string {

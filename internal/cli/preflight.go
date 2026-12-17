@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"time"
@@ -11,11 +12,13 @@ import (
 	"github.com/spf13/cobra"
 
 	"openrouting/internal/config"
+	"openrouting/internal/evalset"
 	"openrouting/internal/graph"
 	"openrouting/internal/ledger"
 	"openrouting/internal/ojson"
 	"openrouting/internal/preflight"
 	"openrouting/internal/projects"
+	"openrouting/internal/semantic"
 	"openrouting/internal/sh"
 )
 
@@ -49,8 +52,68 @@ func (a *app) preflightCommand() *cobra.Command {
 	return cmd
 }
 
+// semanticIndex is the routing.semantic index over the labelled dataset, or
+// nil when semantic routing is off or there is no dataset. It is rebuilt per
+// call; the dataset is small and local.
+func semanticIndex(project *projects.Project, cfg *ojson.Object, cwd string) *semanticSet {
+	sc := cfg.Obj("routing").Obj("semantic")
+	if !ojson.Truthy(sc.Val("enabled")) {
+		return nil
+	}
+	path, err := evalPath(cwd, sc.Str("dataset"))
+	if err != nil {
+		return nil
+	}
+	cases, err := evalset.Load(path)
+	if len(cases) == 0 {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errf("semantic routing is off: %v", err)
+		}
+		return nil
+	}
+	docs := make([]semantic.Doc, 0, len(cases))
+	for _, c := range cases {
+		docs = append(docs, semantic.Doc{ID: c.ID, Kind: c.Kind, Text: c.Brief, Complexity: c.Complexity, Risk: c.Risk, Tier: c.Tier})
+	}
+	k := 5
+	if n, ok := ojson.Float(sc.Val("neighbours")); ok {
+		k = int(n)
+	}
+	minSim := 0.35
+	if f, ok := ojson.Float(sc.Val("min_similarity")); ok {
+		minSim = f
+	}
+	return &semanticSet{index: semantic.Build(docs), k: k, min: minSim}
+}
+
+type semanticSet struct {
+	index *semantic.Index
+	k     int
+	min   float64
+}
+
+// similar is the neighbours of text, leaving out the case named skip.
+func (s *semanticSet) similar(text, kind, skip string) []semantic.Neighbour {
+	if s == nil {
+		return nil
+	}
+	var out []semantic.Neighbour
+	for _, n := range s.index.Similar(text, kind, s.k+1, s.min) {
+		if n.ID != skip && len(out) < s.k {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // preflightFor runs preflight for a kind and brief in the project at cwd.
 func preflightFor(project *projects.Project, cfg *ojson.Object, cwd, kind, text string) preflight.Result {
+	return preflightWith(project, cfg, cwd, kind, text, semanticIndex(project, cfg, cwd), "")
+}
+
+// preflightWith is preflightFor with a prepared semantic index, leaving out
+// the labelled case skip (so an eval case is never its own neighbour).
+func preflightWith(project *projects.Project, cfg *ojson.Object, cwd, kind, text string, sem *semanticSet, skip string) preflight.Result {
 	root := project.Root
 	if root == "" {
 		root = cwd
@@ -61,7 +124,7 @@ func preflightFor(project *projects.Project, cfg *ojson.Object, cwd, kind, text 
 		root = top
 	}
 	return preflight.Assess(preflight.Input{Cfg: cfg, Kind: kind, Brief: text, Root: root, UseGraph: useGraph,
-		Runs: ledger.Load([]string{project.RunsPath()})})
+		Runs: ledger.Load([]string{project.RunsPath()}), Similar: sem.similar(text, kind, skip)})
 }
 
 func cmdPreflight(cwd, kind, briefArg string, given, asJSON bool) (int, error) {
@@ -95,6 +158,13 @@ func cmdPreflight(cwd, kind, briefArg string, given, asJSON bool) (int, error) {
 	return 0, nil
 }
 
+func dash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
 // gitTop is the repo's top folder for dir, or "".
 func gitTop(dir string) string {
 	res, err := sh.Run([]string{"git", "rev-parse", "--show-toplevel"}, dir, nil, 30*time.Second)
@@ -123,6 +193,9 @@ func printPreflight(r preflight.Result) {
 	if g := s.Graph; g != nil {
 		out("graph: %d seeds, %d files, %d packages, %d relationships, depth %d, %d communities (%s)",
 			g.Seeds, g.Files, g.Packages, g.Relationships, g.MaxDepth, g.Communities, strings.Trim(graph.ProvenanceLine(*g), "_"))
+	}
+	for _, n := range r.Similar {
+		out("similar: %s (%.2f) %s/%s -> %s", n.ID, n.Similarity, dash(n.Complexity), dash(n.Risk), dash(n.Tier))
 	}
 	if len(r.Reasons) == 0 {
 		out("reasons: none; a small, low-risk task")
