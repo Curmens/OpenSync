@@ -440,7 +440,77 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 	if mode == "write" {
 		before, _ = evidence.Snapshot(root)
 	}
-	code, attempts := runner.Run(cfg, a.kind, prompt, cwd, route, ttl, nil)
+	esc := escalationConfig(cfg)
+	var ev *evidence.Report
+	var report *verify.Report
+	var all []runner.Attempt
+	escalations := []any{}
+	runPrompt, runRoute, tier := prompt, route, decision.tier
+	code := 0
+	for round := 0; ; round++ {
+		var attempts []runner.Attempt
+		code, attempts = runner.Run(cfg, a.kind, runPrompt, cwd, runRoute, ttl, nil)
+		printOutcome(attempts, backends)
+		ev, report = nil, nil
+		if len(attempts) > 0 {
+			last := &attempts[len(attempts)-1]
+			if last.Outcome == "done" {
+				ev, code = checkEvidence(last, root, before, mode == "write", cfg, code)
+			}
+			if len(checks) > 0 && last.Status == "DONE" && (last.Outcome == "done" || last.Outcome == "unverified") {
+				report, code = gate(checks, project, cwd, cfg, last, code)
+			}
+		}
+		all = append(all, attempts...)
+		if !esc.enabled || report == nil || report.Passed || round >= esc.maxAttempts || len(attempts) == 0 {
+			break
+		}
+		last := &attempts[len(attempts)-1]
+		step, e, why, ok := nextStep(cfg, esc, last, report, tier, round)
+		if !ok {
+			errf("not escalating: %s", why)
+			break
+		}
+		errf("escalating after a %s failure (%s): %s -> %s", e.kind, e.policy, e.from, e.to)
+		escalations = append(escalations, e.json())
+		if e.tier != "" {
+			tier = e.tier
+		}
+		runPrompt = escalationPrompt(prompt, last, report, root, mode == "write")
+		runRoute = []*ojson.Object{step}
+	}
+	attempts := all
+	entry := runner.LedgerEntry(a.kind, attempts, len(text), len(prompt), code)
+	if len(escalations) > 0 {
+		entry.Set("escalations", escalations)
+	}
+	if ev != nil {
+		entry.Set("evidence", ev.JSON())
+	}
+	entry.Set("routing", decision.entry(a))
+	entry.Set("context", contextEntry(len(text), len(knowledge), len(graphText), len(prompt)))
+	traceRun(telemetry.Run{Project: project.ID, Kind: a.kind, Mode: mode, BriefBytes: len(text), PromptBytes: len(prompt),
+		Start: runStart, Exit: code, Attempts: attempts, Evidence: ev, Report: report}, backends)
+	if report != nil {
+		entry.Set("verified", report.Passed)
+		entry.Set("verification", report.LedgerJSON())
+	}
+	f, err := os.OpenFile(project.RunsPath(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err == nil {
+		_, err = f.WriteString(ojson.Marshal(entry) + "\n")
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}
+	if err != nil {
+		errf("could not write the run ledger: %v", err)
+	}
+	return code, nil
+}
+
+// printOutcome prints the last attempt's text (for non-text backends) and a
+// one-line result on stderr.
+func printOutcome(attempts []runner.Attempt, backends *ojson.Object) {
 	if len(attempts) > 0 {
 		last := attempts[len(attempts)-1]
 		output := "text"
@@ -469,40 +539,6 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 			errf("%s", msg)
 		}
 	}
-	var ev *evidence.Report
-	var report *verify.Report
-	if len(attempts) > 0 {
-		last := &attempts[len(attempts)-1]
-		if last.Outcome == "done" {
-			ev, code = checkEvidence(last, root, before, mode == "write", cfg, code)
-		}
-		if len(checks) > 0 && last.Status == "DONE" && (last.Outcome == "done" || last.Outcome == "unverified") {
-			report, code = gate(checks, project, cwd, cfg, last, code)
-		}
-	}
-	entry := runner.LedgerEntry(a.kind, attempts, len(text), len(prompt), code)
-	if ev != nil {
-		entry.Set("evidence", ev.JSON())
-	}
-	entry.Set("routing", decision.entry(a))
-	entry.Set("context", contextEntry(len(text), len(knowledge), len(graphText), len(prompt)))
-	traceRun(telemetry.Run{Project: project.ID, Kind: a.kind, Mode: mode, BriefBytes: len(text), PromptBytes: len(prompt),
-		Start: runStart, Exit: code, Attempts: attempts, Evidence: ev, Report: report}, backends)
-	if report != nil {
-		entry.Set("verified", report.Passed)
-		entry.Set("verification", report.LedgerJSON())
-	}
-	f, err := os.OpenFile(project.RunsPath(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err == nil {
-		_, err = f.WriteString(ojson.Marshal(entry) + "\n")
-		if cerr := f.Close(); err == nil {
-			err = cerr
-		}
-	}
-	if err != nil {
-		errf("could not write the run ledger: %v", err)
-	}
-	return code, nil
 }
 
 // routingEntry is the ledger's record of how the route was chosen.
