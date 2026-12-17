@@ -828,6 +828,28 @@ brief. Similar briefs are a hint for picking a model. They never allow edits
 and never stand in for verification. `eval routing` leaves each case out of
 the index while scoring it.
 
+### Classifier for unclear briefs
+
+`routing.classifier.enabled` lets a model size a brief when preflight is
+unsure, meaning its confidence is below `max_confidence` (0.7). It runs only
+then, in read mode, on `backend` and `model`. When those are empty it uses the
+kind's first route step at its cheap tier. It sees the brief and preflight's
+findings, never the files, and must reply with strict JSON:
+`complexity`, `risk`, `tier`, `confidence`, `uncertain` and `reasons`. Each
+result has a fallback:
+
+| result | what happens |
+|---|---|
+| a valid, confident answer | its tier is used; for a high-risk brief it never goes below preflight's tier |
+| it says it is uncertain, or its confidence is below `max_confidence` | one tier stronger than preflight's, the safer side |
+| an answer that is not the strict JSON | ignored |
+| the backend does not run or answer (missing, limit, timeout) | the deterministic route |
+
+The ledger's `routing.classifier` records the backend, model, outcome, tier
+and the answer, and `selected_by` becomes `classifier` when it changed the
+tier. `openroute preflight --classify` asks it too, which costs a model call.
+Plain `preflight` never asks.
+
 ### Dynamic model selection
 
 With `routing.preflight.enabled` set to true, or with `openroute run --preflight`,

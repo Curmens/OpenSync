@@ -538,3 +538,54 @@ func TestSemanticRouting(t *testing.T) {
 		t.Fatalf("code %d\n%s", code, errS)
 	}
 }
+
+func TestClassifier(t *testing.T) {
+	e := setup(t)
+	e.writeGlobal(map[string]any{
+		"backends": map[string]any{"a": fakeBackend(t, "done", ""), "judge": fakeBackend(t, "classify", "")},
+		"kinds":    map[string]any{"review": map[string]any{"mode": "read", "graph": false, "route": []any{map[string]any{"backend": "a"}}}},
+		"routing": map[string]any{
+			"preflight":  map[string]any{"enabled": true},
+			"classifier": map[string]any{"enabled": true, "backend": "judge", "model": "tiny"},
+			"models":     map[string]any{"a": map[string]any{"cheap": "small", "medium": "mid", "strong": "big", "strongest": "huge"}},
+		},
+	})
+	vague := "Task: look at it\nDone when: done\nBudget: 1\nEvidence required: none\n"
+	run := func(reply string) map[string]any {
+		t.Helper()
+		t.Setenv("FAKE_CLASSIFY", reply)
+		if code, _, errS := e.cli(str(vague), "run", "review"); code != 0 {
+			t.Fatalf("code %d\n%s", code, errS)
+		}
+		return e.lastRun()
+	}
+	r := run(`{"complexity": "high", "risk": "medium", "tier": "strongest", "confidence": 0.9, "uncertain": false, "reasons": ["vague but big"]}`)
+	routing := r["routing"].(map[string]any)
+	cls := routing["classifier"].(map[string]any)
+	if r["model"] != "huge" || routing["selected_by"] != "classifier" || cls["outcome"] != "applied" || cls["backend"] != "judge" || cls["model"] != "tiny" {
+		t.Fatal(jsonOf(r))
+	}
+	// Unsure: one tier above preflight's (medium, after the ambiguous raise) -> strong.
+	r = run(`{"complexity": "low", "risk": "low", "tier": "cheap", "confidence": 0.3, "uncertain": true, "reasons": []}`)
+	if r["model"] != "big" || r["routing"].(map[string]any)["classifier"].(map[string]any)["outcome"] != "uncertain" {
+		t.Fatal(jsonOf(r))
+	}
+	// Invalid JSON is ignored; an unavailable classifier keeps the deterministic route.
+	for reply, outcome := range map[string]string{"I think it is hard": "invalid", "limit": "unavailable"} {
+		r = run(reply)
+		routing = r["routing"].(map[string]any)
+		if routing["selected_by"] != "preflight" || routing["classifier"].(map[string]any)["outcome"] != outcome || r["outcome"] != "done" {
+			t.Fatalf("%s: %s", reply, jsonOf(r))
+		}
+	}
+	// preflight --classify shows it; without the flag no model is asked.
+	t.Setenv("FAKE_CLASSIFY", `{"complexity": "medium", "risk": "low", "tier": "medium", "confidence": 0.8, "uncertain": false, "reasons": []}`)
+	_, out, _ := e.cli(str(vague), "preflight", "review", "--classify")
+	if !strings.Contains(out, "classifier (judge:tiny) put it at medium -> medium tier") {
+		t.Fatal(out)
+	}
+	_, out, _ = e.cli(str(vague), "preflight", "review", "--json")
+	if !strings.Contains(out, `"classifier": null`) {
+		t.Fatal(out)
+	}
+}
